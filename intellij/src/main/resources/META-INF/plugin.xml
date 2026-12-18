@@ -1,0 +1,52 @@
+<idea-plugin>
+    <id>io.github.cyrius.securityreview</id>
+    <name>Security Review</name>
+    <vendor url="https://github.com/cyr-ius/security-review">cyr-ius</vendor>
+
+    <description><![CDATA[
+        Shows the open findings of a Security Review Controller server in the editor: problems at the recorded
+        line, the project gate in the status bar, scan on save and hidden-text detection.
+        The plugin starts the <code>security-review-ci lsp</code> language server and keeps your token in the IDE
+        password safe. Triage stays in the web interface.
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.redhat.devtools.lsp4ij</depends>
+
+    <extensions defaultExtensionNs="com.redhat.devtools.lsp4ij">
+        <server id="securityReview"
+                name="Security Review"
+                factoryClass="io.github.cyrius.securityreview.SecreviewServerFactory">
+            <description><![CDATA[
+                <code>security-review-ci lsp</code>: open findings of the Controller server, scan on save, hidden text.
+            ]]></description>
+        </server>
+        <fileNamePatternMapping patterns="*" serverId="securityReview"/>
+    </extensions>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <applicationConfigurable parentId="tools"
+                                 instance="io.github.cyrius.securityreview.SecreviewConfigurable"
+                                 id="io.github.cyrius.securityreview.settings"
+                                 displayName="Security Review"/>
+        <statusBarWidgetFactory id="SecurityReviewStatus"
+                                implementation="io.github.cyrius.securityreview.SecreviewStatusWidgetFactory"/>
+        <notificationGroup id="Security Review" displayType="BALLOON"/>
+        <postStartupActivity implementation="io.github.cyrius.securityreview.SecreviewStartup"/>
+    </extensions>
+
+    <actions>
+        <group id="SecurityReview.Menu" text="Security Review" popup="true">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+            <action id="SecurityReview.Refresh" class="io.github.cyrius.securityreview.RefreshAction"
+                    text="Refresh Findings" description="Read the open findings and the gate again"/>
+            <action id="SecurityReview.ScanFile" class="io.github.cyrius.securityreview.ScanFileAction"
+                    text="Scan Current File" description="Scan the current file with the rules of the Controller server (nothing is saved)"/>
+            <separator/>
+            <action id="SecurityReview.SignIn" class="io.github.cyrius.securityreview.SignInAction"
+                    text="Sign In" description="Sign in with OAuth"/>
+            <action id="SecurityReview.SignOut" class="io.github.cyrius.securityreview.SignOutAction"
+                    text="Sign Out" description="Forget the OAuth tokens"/>
+        </group>
+    </actions>
+</idea-plugin>

@@ -1,0 +1,59 @@
+plugins {
+    kotlin("jvm") version "2.2.20"
+    id("org.jetbrains.intellij.platform") version "2.20.1"
+}
+
+group = "io.github.cyrius"
+version = "0.1.0"
+
+repositories {
+    mavenCentral()
+    intellijPlatform {
+        defaultRepositories()
+    }
+}
+
+dependencies {
+    intellijPlatform {
+        intellijIdea("2025.3")
+        // LSP client, installed from the Marketplace (works on Community and Ultimate).
+        plugin("com.redhat.devtools.lsp4ij:0.31.0")
+        pluginVerifier()
+    }
+    testImplementation(kotlin("test"))
+    testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.11.4")
+    testRuntimeOnly("junit:junit:4.13.2") // the platform test runtime loads org.junit.rules.TestRule
+}
+
+kotlin {
+    jvmToolchain(21)
+}
+
+intellijPlatform {
+    pluginConfiguration {
+        id = "io.github.cyrius.securityreview"
+        name = "Security Review"
+        version = project.version.toString()
+        vendor {
+            name = "cyr-ius"
+            url = "https://github.com/cyr-ius/security-review"
+        }
+        ideaVersion {
+            sinceBuild = "253"
+            untilBuild = provider { null }
+        }
+    }
+    pluginVerification {
+        ides {
+            create("IU", "2025.3")
+        }
+    }
+}
+
+tasks {
+    test {
+        useJUnitPlatform()
+        systemProperty("java.awt.headless", "true")
+    }
+}

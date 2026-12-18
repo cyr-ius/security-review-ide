@@ -1,0 +1,127 @@
+package io.github.cyrius.securityreview
+
+import com.google.gson.JsonObject
+import com.intellij.execution.configurations.PathEnvironmentVariableUtil
+import com.intellij.openapi.diagnostic.Logger
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.vfs.VirtualFile
+import com.redhat.devtools.lsp4ij.LanguageServerFactory
+import com.redhat.devtools.lsp4ij.LanguageServerManager
+import com.redhat.devtools.lsp4ij.ServerStatus
+import com.redhat.devtools.lsp4ij.client.LanguageClientImpl
+import com.redhat.devtools.lsp4ij.server.ProcessStreamConnectionProvider
+import com.redhat.devtools.lsp4ij.server.StreamConnectionProvider
+import org.eclipse.lsp4j.InitializeResult
+import org.eclipse.lsp4j.jsonrpc.messages.Message
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseMessage
+import org.eclipse.lsp4j.jsonrpc.services.JsonNotification
+import org.eclipse.lsp4j.services.LanguageServer
+import org.eclipse.lsp4j.jsonrpc.services.JsonRequest
+import java.util.concurrent.CompletableFuture
+
+private val LOG = Logger.getInstance("io.github.cyrius.securityreview")
+
+class SecreviewServerFactory : LanguageServerFactory {
+    override fun createConnectionProvider(project: Project): StreamConnectionProvider = SecreviewConnectionProvider(project)
+
+    override fun createLanguageClient(project: Project): LanguageClientImpl = SecreviewLanguageClient(project)
+}
+
+/** Starts `security-review-ci lsp`; tokens go through the process environment only. */
+class SecreviewConnectionProvider(private val project: Project) : ProcessStreamConnectionProvider() {
+    private val settings = SecreviewSettings.getInstance().snapshot()
+
+    init {
+        commands = ServerCommand.resolve(settings.serverPath, settings.controllerUrl) {
+            PathEnvironmentVariableUtil.findExecutableInPathOnAnyOS(it)?.absolutePath
+        }
+        isIncludeSystemEnvironmentVariables = true
+        userEnvironmentVariables = serverEnvironment(Secrets.get(KEY_CI_TOKEN), Secrets.get(KEY_REFRESH_TOKEN))
+    }
+
+    override fun getInitializationOptions(rootUri: VirtualFile?): Any = initializationOptions(settings)
+
+    /** Reads `serverInfo.version` from the response to `initialize` and checks the minimum version. */
+    override fun handleMessage(message: Message, server: LanguageServer?, rootUri: VirtualFile?) {
+        val result = (message as? ResponseMessage)?.result as? InitializeResult ?: return
+        result.serverInfo?.version?.let { checkServerVersion(project, it) }
+    }
+}
+
+/** Handles the contract's custom messages: `secreview/status` and `secreview/storeSecret`. */
+class SecreviewLanguageClient(project: Project) : LanguageClientImpl(project) {
+    @JsonNotification("secreview/status")
+    fun status(params: JsonObject) {
+        val status = StatusParser.parse(params)
+        SecreviewStatusService.getInstance(project).update(status)
+    }
+
+    @JsonRequest("secreview/storeSecret")
+    fun storeSecret(params: JsonObject): CompletableFuture<Any?> {
+        val name = params.get("name")?.takeIf { it.isJsonPrimitive }?.asString
+        if (name != KEY_REFRESH_TOKEN) {
+            LOG.warn("secreview/storeSecret: unsupported secret name ignored")
+            return CompletableFuture.completedFuture(null)
+        }
+        val raw = params.get("value")
+        val value = if (raw == null || raw.isJsonNull) null else raw.takeIf { it.isJsonPrimitive }?.asString
+        if (value != null && value.length > MAX_SECRET_LENGTH) {
+            LOG.warn("secreview/storeSecret: value too long, ignored")
+            return CompletableFuture.completedFuture(null)
+        }
+        Secrets.set(KEY_REFRESH_TOKEN, value)
+        return CompletableFuture.completedFuture(null)
+    }
+
+    override fun handleServerStatusChanged(serverStatus: ServerStatus) {
+        super.handleServerStatusChanged(serverStatus)
+        if (serverStatus == ServerStatus.stopped || serverStatus == ServerStatus.stopping) {
+            SecreviewStatusService.getInstance(project).update(null)
+        }
+    }
+
+    private companion object {
+        const val MAX_SECRET_LENGTH = 16_384
+    }
+}
+
+object StatusParser {
+    fun parse(json: JsonObject): SecreviewStatus {
+        fun str(o: JsonObject, k: String) = o.get(k)?.takeIf { it.isJsonPrimitive }?.asString
+        fun int(o: JsonObject, k: String) = o.get(k)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt
+        fun bool(o: JsonObject, k: String) = o.get(k)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean
+        val gate = json.get("gate")?.takeIf { it.isJsonObject }?.asJsonObject
+        return SecreviewStatus(
+            project = str(json, "project"),
+            branch = str(json, "branch"),
+            shownBranch = str(json, "shownBranch"),
+            findings = int(json, "findings"),
+            gatePassed = gate?.let { bool(it, "passed") },
+            gateFailOn = gate?.let { str(it, "failOn") },
+            gateBlocking = gate?.let { int(it, "blocking") },
+            authenticated = bool(json, "authenticated"),
+            error = str(json, "error"),
+        )
+    }
+}
+
+/** Runs a contract command (`workspace/executeCommand`) on the server of [project]. */
+object ServerCommands {
+    const val REFRESH = "secreview.refresh"
+    const val SCAN_FILE = "secreview.scanFile"
+    const val SIGN_IN = "secreview.signIn"
+    const val SIGN_OUT = "secreview.signOut"
+
+    fun execute(project: Project, command: String, vararg args: Any) {
+        val manager = LanguageServerManager.getInstance(project)
+        manager.start(SERVER_ID, LanguageServerManager.StartOptions().setForceStart(true))
+        manager.getLanguageServer(SERVER_ID).thenAccept { item ->
+            item?.server?.workspaceService?.executeCommand(
+                org.eclipse.lsp4j.ExecuteCommandParams(command, args.toList()),
+            )
+        }.exceptionally {
+            LOG.warn("Command $command failed: ${it.javaClass.simpleName}")
+            null
+        }
+    }
+}

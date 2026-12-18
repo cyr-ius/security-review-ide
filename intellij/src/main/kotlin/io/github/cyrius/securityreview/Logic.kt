@@ -1,0 +1,166 @@
+package io.github.cyrius.securityreview
+
+import java.net.URI
+import java.net.URISyntaxException
+
+/** Pure logic (no IDE API): launch command, URL rules, version comparison, initialization options. */
+
+/** Minimum version of `security-review-ci` (version of the repository `pyproject.toml`). */
+const val MIN_SERVER_VERSION = "14.1.0"
+
+const val SERVER_EXECUTABLE = "security-review-ci"
+
+/** Hosts for which plain HTTP is accepted (loopback only). */
+private val LOOPBACK_HOSTS = setOf("localhost", "::1", "[::1]")
+
+object UrlRules {
+    /**
+     * Returns an error message when [url] cannot be used as the Controller server URL, `null` when it is
+     * acceptable. HTTPS is required, except for a loopback host. A URL with credentials is refused.
+     */
+    fun validationError(url: String): String? {
+        val value = url.trim()
+        if (value.isEmpty()) return "The Controller server URL is empty."
+        val uri = try {
+            URI(value)
+        } catch (_: URISyntaxException) {
+            return "The Controller server URL is not a valid URL."
+        }
+        val scheme = uri.scheme?.lowercase()
+        val host = uri.host
+        if (host.isNullOrEmpty() || (scheme != "https" && scheme != "http")) {
+            return "The Controller server URL must be an http(s) URL with a host."
+        }
+        if (uri.rawUserInfo != null) {
+            return "The Controller server URL must not contain credentials."
+        }
+        if (scheme == "http" && !isLoopback(host)) {
+            return "HTTPS is required, except for a loopback address."
+        }
+        return null
+    }
+
+    fun isLoopback(host: String): Boolean {
+        val h = host.lowercase()
+        if (h in LOOPBACK_HOSTS) return true
+        val parts = h.split('.')
+        return parts.size == 4 && parts[0] == "127" && parts.all { p -> p.toIntOrNull()?.let { it in 0..255 } == true }
+    }
+
+    /** Controller URL without trailing slash. */
+    fun normalize(url: String): String = url.trim().trimEnd('/')
+}
+
+object ServerCommand {
+    /**
+     * Resolves the command that starts the LSP server, always ending with `lsp`:
+     * 1. [serverPath] when set;
+     * 2. `security-review-ci` found on the PATH ([findOnPath] returns its full path);
+     * 3. `uvx --from security-review-ci security-review-ci`, with `--find-links <controllerUrl>/api/ci-client/`
+     *    when [controllerUrl] is a valid URL.
+     */
+    fun resolve(serverPath: String, controllerUrl: String, findOnPath: (String) -> String?): List<String> {
+        val explicit = serverPath.trim()
+        if (explicit.isNotEmpty()) return listOf(explicit, "lsp")
+        findOnPath(SERVER_EXECUTABLE)?.takeIf { it.isNotBlank() }?.let { return listOf(it, "lsp") }
+        val command = mutableListOf("uvx")
+        if (controllerUrl.isNotBlank() && UrlRules.validationError(controllerUrl) == null) {
+            command += listOf("--find-links", UrlRules.normalize(controllerUrl) + "/api/ci-client/")
+        }
+        command += listOf("--from", "security-review-ci", SERVER_EXECUTABLE, "lsp")
+        return command
+    }
+}
+
+object Versions {
+    /** Numeric components of a version such as `14.1.0` or `14.2.0rc1` (suffix ignored). */
+    fun parse(version: String): List<Int>? {
+        val core = version.trim().removePrefix("v").takeWhile { it.isDigit() || it == '.' }
+        val parts = core.split('.').filter { it.isNotEmpty() }.map { it.toIntOrNull() ?: return null }
+        return parts.ifEmpty { null }
+    }
+
+    /** `true` when [actual] is strictly lower than [minimum]; `false` when either cannot be read. */
+    fun isOlder(actual: String, minimum: String = MIN_SERVER_VERSION): Boolean {
+        val a = parse(actual) ?: return false
+        val m = parse(minimum) ?: return false
+        for (i in 0 until maxOf(a.size, m.size)) {
+            val x = a.getOrElse(i) { 0 }
+            val y = m.getOrElse(i) { 0 }
+            if (x != y) return x < y
+        }
+        return false
+    }
+}
+
+/** Plugin settings relevant to the server (no secret). */
+data class ServerSettings(
+    val controllerUrl: String = "",
+    val project: String = "",
+    val scanOnSave: Boolean = false,
+    val minSeverity: String = "low",
+    val refreshMinutes: Int = 10,
+    val fallbackBranch: String = "",
+    val serverPath: String = "",
+)
+
+val SEVERITIES = listOf("info", "low", "medium", "high", "critical")
+
+/** `initializationOptions` per the contract; empty values are omitted so the server defaults apply. */
+fun initializationOptions(s: ServerSettings): Map<String, Any> {
+    val options = linkedMapOf<String, Any>()
+    if (s.controllerUrl.isNotBlank()) options["controllerUrl"] = UrlRules.normalize(s.controllerUrl)
+    if (s.project.isNotBlank()) options["project"] = s.project.trim()
+    options["scanOnSave"] = s.scanOnSave
+    options["minSeverity"] = if (s.minSeverity in SEVERITIES) s.minSeverity else "low"
+    options["refreshMinutes"] = s.refreshMinutes.coerceIn(1, 1440)
+    if (s.fallbackBranch.isNotBlank()) options["fallbackBranch"] = s.fallbackBranch.trim()
+    return options
+}
+
+/** Environment passed to the server process: tokens only here, never in argv or options. */
+fun serverEnvironment(ciToken: String?, refreshToken: String?): Map<String, String> {
+    val env = linkedMapOf<String, String>()
+    if (!ciToken.isNullOrBlank()) env["SECREVIEW_CI_TOKEN"] = ciToken
+    if (!refreshToken.isNullOrBlank()) env["SECREVIEW_IDE_REFRESH_TOKEN"] = refreshToken
+    return env
+}
+
+/** Content of a `secreview/status` notification. */
+data class SecreviewStatus(
+    val project: String? = null,
+    val branch: String? = null,
+    val shownBranch: String? = null,
+    val findings: Int? = null,
+    val gatePassed: Boolean? = null,
+    val gateFailOn: String? = null,
+    val gateBlocking: Int? = null,
+    val authenticated: Boolean? = null,
+    val error: String? = null,
+) {
+    fun text(): String {
+        val count = findings?.toString() ?: "?"
+        val gate = when (gatePassed) {
+            true -> " \u2713"
+            false -> " \u2717"
+            null -> ""
+        }
+        return if (error != null) "secreview: !" else "secreview: $count$gate"
+    }
+
+    fun tooltip(): String = buildList {
+        add("Security Review")
+        project?.let { add("Project: $it") }
+        branch?.let { add("Branch: $it") }
+        if (shownBranch != null && shownBranch != branch) add("Findings of: $shownBranch")
+        findings?.let { add("Open findings: $it") }
+        when (gatePassed) {
+            true -> add("Gate: passed")
+            false -> add("Gate: blocked (${gateBlocking ?: "?"} blocking, fail on ${gateFailOn ?: "?"})")
+            null -> add("Gate: unknown")
+        }
+        if (authenticated == false) add("Not signed in")
+        error?.let { add("Error: $it") }
+        add("Click to refresh")
+    }.joinToString("\n")
+}

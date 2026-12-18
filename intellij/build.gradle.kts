@@ -4,7 +4,6 @@ plugins {
 }
 
 group = "io.github.cyrius"
-version = "0.1.0"
 
 repositories {
     mavenCentral()
@@ -43,6 +42,9 @@ intellijPlatform {
             sinceBuild = "253"
             untilBuild = provider { null }
         }
+    }
+    publishing {
+        token = providers.environmentVariable("JETBRAINS_MARKETPLACE_TOKEN")
     }
     pluginVerification {
         ides {

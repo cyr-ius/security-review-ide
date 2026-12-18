@@ -6,7 +6,7 @@ import java.net.URISyntaxException
 /** Pure logic (no IDE API): launch command, URL rules, version comparison, initialization options. */
 
 /** Minimum version of `security-review-ci` (version of the repository `pyproject.toml`). */
-const val MIN_SERVER_VERSION = "14.1.0"
+const val MIN_SERVER_VERSION = "14.3.0"
 
 const val SERVER_EXECUTABLE = "security-review-ci"
 

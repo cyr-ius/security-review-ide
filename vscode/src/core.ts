@@ -1,7 +1,7 @@
 // Pure helpers (no VS Code import): unit-tested without launching the editor.
 
 /** Minimum version of `security-review-ci` this extension works with (pyproject.toml version). */
-export const MIN_SERVER_VERSION = "14.1.0";
+export const MIN_SERVER_VERSION = "14.3.0";
 
 export const LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "::1", "[::1]"];
 

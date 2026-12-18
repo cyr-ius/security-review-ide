@@ -20,7 +20,7 @@ dependencies {
         pluginVerifier()
     }
     testImplementation(kotlin("test"))
-    testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
+    testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.1.3")
     testRuntimeOnly("junit:junit:4.13.2") // the platform test runtime loads org.junit.rules.TestRule
 }

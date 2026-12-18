@@ -1,0 +1,149 @@
+{
+  "name": "security-review",
+  "displayName": "Security Review",
+  "description": "Security Review findings in the editor: diagnostics, scan on save, hidden-text detection and MCP server declaration.",
+  "version": "0.1.0",
+  "publisher": "cyr-ius",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cyr-ius/security-review.git",
+    "directory": "ide/vscode"
+  },
+  "homepage": "https://cyr-ius.github.io/security-review/",
+  "bugs": {
+    "url": "https://github.com/cyr-ius/security-review/issues"
+  },
+  "categories": [
+    "Linters",
+    "Other"
+  ],
+  "keywords": [
+    "security",
+    "mcp",
+    "sast",
+    "code review"
+  ],
+  "engines": {
+    "vscode": "^1.101.0"
+  },
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Security Review starts an external process and sends workspace files to the Controller server."
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "securityReview.setToken",
+        "title": "Security Review: Set token"
+      },
+      {
+        "command": "securityReview.clearToken",
+        "title": "Security Review: Clear token"
+      },
+      {
+        "command": "securityReview.refresh",
+        "title": "Security Review: Refresh"
+      },
+      {
+        "command": "securityReview.scanFile",
+        "title": "Security Review: Scan current file"
+      },
+      {
+        "command": "securityReview.signIn",
+        "title": "Security Review: Sign in"
+      },
+      {
+        "command": "securityReview.signOut",
+        "title": "Security Review: Sign out"
+      }
+    ],
+    "configuration": {
+      "title": "Security Review",
+      "properties": {
+        "securityReview.controllerUrl": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "URL of the Controller server (HTTPS required, except on loopback)."
+        },
+        "securityReview.mcpUrl": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "URL of the Security Review MCP server (`/mcp`). When set, it is declared to VS Code as an MCP server."
+        },
+        "securityReview.project": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Project of the findings. Empty: name of the repository."
+        },
+        "securityReview.scanOnSave": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Scan the file with the rules of the Controller server when it is saved (nothing is stored)."
+        },
+        "securityReview.minSeverity": {
+          "type": "string",
+          "enum": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ],
+          "default": "low",
+          "markdownDescription": "Minimum severity displayed."
+        },
+        "securityReview.refreshMinutes": {
+          "type": "number",
+          "default": 10,
+          "minimum": 1,
+          "markdownDescription": "Refresh interval of the findings, in minutes."
+        },
+        "securityReview.fallbackBranch": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Branch shown when the current branch has no report. Empty: default branch of the repository."
+        },
+        "securityReview.serverPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Path to `security-review-ci`. Empty: `security-review-ci` from the PATH, otherwise `uvx`."
+        }
+      }
+    },
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "securityReview.mcp",
+        "label": "Security Review"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "lint": "tsc --noEmit -p tsconfig.json",
+    "test": "tsc -p tsconfig.json --outDir out && mocha out/test/unit/*.test.js",
+    "test:integration": "node esbuild.mjs && tsc -p tsconfig.json --outDir out && node out/test/integration/runTests.js",
+    "package": "npm run build && vsce package --no-dependencies",
+    "vscode:prepublish": "npm run build"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^12.0.0"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^22.0.0",
+    "@types/vscode": "1.101.0",
+    "@vscode/test-electron": "^2.5.2",
+    "@vscode/vsce": "^3.6.0",
+    "esbuild": "^0.25.0",
+    "mocha": "^11.0.0",
+    "typescript": "^5.8.0"
+  }
+}

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-intellij-v0.3.0...security-review-intellij-v0.4.0) (2026-12-19)
+
+
+### Features
+
+* add marketplace icons ([8d17fd5](https://github.com/cyr-ius/security-review-ide/commit/8d17fd5a894f23f2f2493ef9fb5bd9ee7b455fb9))
+* **intellij:** add plugin icon ([3baed02](https://github.com/cyr-ius/security-review-ide/commit/3baed024b5558268fb145d81204d75be4aab4a09))
+
 ## [0.3.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-intellij-v0.2.1...security-review-intellij-v0.3.0) (2026-12-19)
 
 

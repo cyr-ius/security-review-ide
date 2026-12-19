@@ -7,12 +7,12 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/cyr-ius/security-review.git",
-    "directory": "ide/vscode"
+    "url": "https://github.com/cyr-ius/security-review-ide.git",
+    "directory": "vscode"
   },
   "homepage": "https://cyr-ius.github.io/security-review/",
   "bugs": {
-    "url": "https://github.com/cyr-ius/security-review/issues"
+    "url": "https://github.com/cyr-ius/security-review-ide/issues"
   },
   "categories": [
     "Linters",

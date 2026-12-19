@@ -1,0 +1,16 @@
+# VS Code extension
+vscode/node_modules/
+vscode/dist/
+vscode/out/
+vscode/.vscode-test/
+vscode/*.vsix
+
+# IntelliJ plugin
+intellij/.gradle/
+intellij/.kotlin/
+intellij/.intellijPlatform/
+intellij/build/
+
+# Editors and OS
+.idea/
+.DS_Store

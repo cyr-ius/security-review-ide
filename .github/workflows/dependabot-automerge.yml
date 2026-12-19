@@ -1,0 +1,14 @@
+---
+name: Dependabot auto-merge
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  automerge:
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: cyr-ius/.github/.github/workflows/dependabot-automerge.yml@a4c5049c6abc0775db573cd541c36ade58ed50e6 # v1

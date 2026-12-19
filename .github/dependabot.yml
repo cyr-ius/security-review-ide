@@ -1,0 +1,21 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "npm"
+    directory: "/vscode"
+    schedule:
+      interval: "weekly"
+    # @types/vscode is pinned to the lowest VS Code of engines.vscode: a newer one lets the
+    # code use APIs that older editors lack, and vsce refuses to package it. Both are raised
+    # together, by hand, when the extension needs a newer VS Code
+    ignore:
+      - dependency-name: "@types/vscode"
+
+  - package-ecosystem: "gradle"
+    directory: "/intellij"
+    schedule:
+      interval: "weekly"

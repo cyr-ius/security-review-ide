@@ -1,7 +1,7 @@
 <idea-plugin>
     <id>io.github.cyrius.securityreview</id>
     <name>Security Review</name>
-    <vendor url="https://github.com/cyr-ius/security-review">cyr-ius</vendor>
+    <vendor url="https://github.com/cyr-ius/security-review-ide">cyr-ius</vendor>
 
     <description><![CDATA[
         Shows the open findings of a Security Review Controller server in the editor: problems at the recorded

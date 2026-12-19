@@ -1,0 +1,52 @@
+---
+name: Release Please
+
+# One release PR per extension (separate-pull-requests). A tag created with the workflow token
+# triggers no workflow: the merge of a release PR dispatches publish.yml on the new tag.
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      vscode_release_created: ${{ steps.release.outputs['vscode--release_created'] }}
+      vscode_tag_name: ${{ steps.release.outputs['vscode--tag_name'] }}
+      intellij_release_created: ${{ steps.release.outputs['intellij--release_created'] }}
+      intellij_tag_name: ${{ steps.release.outputs['intellij--tag_name'] }}
+    steps:
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        id: release
+
+  # Jobs of their own, so that the third-party action above never gets actions: write
+  publish-vscode:
+    needs: release-please
+    if: needs.release-please.outputs.vscode_release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Publish the VS Code extension
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.vscode_tag_name }}
+        run: gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f component=vscode -f "tag=$TAG"
+
+  publish-intellij:
+    needs: release-please
+    if: needs.release-please.outputs.intellij_release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Publish the IntelliJ plugin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.intellij_tag_name }}
+        run: gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f component=intellij -f "tag=$TAG"

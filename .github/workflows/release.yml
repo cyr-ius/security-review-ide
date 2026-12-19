@@ -1,0 +1,57 @@
+name: GitHub release
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "Existing tag to release (e.g. v1.0.0)"
+        type: string
+        required: true
+      artifact:
+        description: "Name of the uploaded artifact holding the distributions"
+        type: string
+        default: dist
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.artifact }}
+          path: dist/
+
+      # Pre-release when the tag carries a PEP 440 pre-release suffix (a, b, rc, dev):
+      # workflow expressions have no regex function, so the shell computes the flag
+      - name: Detect pre-release
+        id: kind
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [[ "$TAG" =~ (a|b|rc|\.dev)[0-9]+$ ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Release Please creates a draft release with its changelog: attach the distributions and
+      # publish it. A tag pushed by hand has no release yet: create it with generated notes.
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          PRERELEASE: ${{ steps.kind.outputs.prerelease }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease="$PRERELEASE"
+          else
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "$TAG" --generate-notes --prerelease="$PRERELEASE"
+          fi

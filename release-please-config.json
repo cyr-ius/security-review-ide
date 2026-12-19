@@ -1,0 +1,25 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "75a1606a49bb5fdd02cd207563a3334ad3a0cb00",
+  "separate-pull-requests": true,
+  "packages": {
+    "vscode": {
+      "release-type": "node",
+      "component": "security-review-vscode",
+      "draft": true,
+      "force-tag-creation": true
+    },
+    "intellij": {
+      "release-type": "simple",
+      "component": "security-review-intellij",
+      "draft": true,
+      "force-tag-creation": true,
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "gradle.properties"
+        }
+      ]
+    }
+  }
+}

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.1](https://github.com/cyr-ius/security-review-ide/compare/security-review-intellij-v0.2.0...security-review-intellij-v0.2.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* require security-review-ci 14.2.2, the first release with the LSP server ([73c2361](https://github.com/cyr-ius/security-review-ide/commit/73c236182c383437e36721fc88e06338f5606cf2))
+* require security-review-ci 14.2.2, the first release with the LSP server ([a36c6e7](https://github.com/cyr-ius/security-review-ide/commit/a36c6e7e30f0cb50234a6ab51cbda5c670a626ad))
+
 ## [0.2.0](https://github.com/cyr-ius/security-review/compare/security-review-intellij-v0.1.0...security-review-intellij-v0.2.0) (2026-12-18)
 
 

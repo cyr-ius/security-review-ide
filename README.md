@@ -22,6 +22,10 @@ cd intellij && ./gradlew build buildPlugin verifyPlugin
 scripts/check-server-version.sh
 ```
 
+The extensions require a minimum version of `security-review-ci`. Once a server release they
+need is on PyPI, run the **Require server version** workflow (Actions tab) with that version:
+it opens the pull request that raises it in both extensions.
+
 Rules for contributors and AI agents: [AGENTS.md](AGENTS.md).
 
 ## License

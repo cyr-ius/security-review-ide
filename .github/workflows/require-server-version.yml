@@ -1,0 +1,59 @@
+name: Require server version
+
+# Raises MIN_SERVER_VERSION in both extensions to a version of security-review-ci already on
+# PyPI, then opens the pull request. Run it by hand once the main repository has released the
+# server change the extensions need. Release Please then computes the extension versions from
+# the "feat:" commit, as for any other change.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Minimum version of security-review-ci (X.Y.Z, published on PyPI)"
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: require-server-version
+  cancel-in-progress: false
+
+jobs:
+  pull-request:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      # A pull request opened with the workflow token triggers no workflow: dispatch the CI
+      actions: write
+    env:
+      # The input goes through the environment, never into the script text
+      VERSION: ${{ inputs.version }}
+      BRANCH: server-version/${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Validates X.Y.Z, refuses a version not newer than the current one or not on PyPI
+      - name: Raise the minimum version
+        run: scripts/check-server-version.sh --set "$VERSION"
+
+      - name: Push the branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -am "feat: require security-review-ci ${VERSION}" \
+            -m "Both extensions now refuse an older LSP server and offer the update."
+          git push origin "$BRANCH"
+
+      - name: Open the pull request
+        run: |
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+            --title "feat: require security-review-ci ${VERSION}" \
+            --body "Raises \`MIN_SERVER_VERSION\` of both extensions to [security-review-ci ${VERSION}](https://pypi.org/project/security-review-ci/${VERSION}/).
+
+          Before merging: adapt the extensions to the server change in this branch if needed, and update the compatibility notes of the user documentation (\`docs/getting-started/ide\` in cyr-ius/security-review)."
+
+      - name: Run the CI on the branch
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"

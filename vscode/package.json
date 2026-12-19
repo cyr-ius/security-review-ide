@@ -1,7 +1,7 @@
 {
   "name": "security-review",
   "displayName": "Security Review",
-  "description": "Security Review findings in the editor: diagnostics, scan on save, hidden-text detection and MCP server declaration.",
+  "description": "Security Review findings in the editor: diagnostics, scan on save, hidden-text detection, agent review of each commit and MCP server declaration.",
   "version": "0.2.1",
   "publisher": "cyr-ius",
   "license": "Apache-2.0",
@@ -109,6 +109,34 @@
           "type": "string",
           "default": "",
           "markdownDescription": "Branch shown when the current branch has no report. Empty: default branch of the repository."
+        },
+        "securityReview.reviewOnCommit": {
+          "type": "string",
+          "enum": [
+            "off",
+            "ask",
+            "auto"
+          ],
+          "enumDescriptions": [
+            "Never",
+            "Offer the review of each new commit",
+            "Start the review of each new commit (Claude Code: pre-filled, press Enter)"
+          ],
+          "default": "ask",
+          "markdownDescription": "After a commit, hand its security review to the coding agent (`#securityReview.reviewAgent#`), which follows the `security-review` prompt of the MCP server and saves the report."
+        },
+        "securityReview.reviewAgent": {
+          "type": "string",
+          "enum": [
+            "copilot",
+            "claude-code"
+          ],
+          "enumDescriptions": [
+            "VS Code chat, agent mode",
+            "Claude Code extension"
+          ],
+          "default": "copilot",
+          "markdownDescription": "Coding agent that reviews the commits. It must have the Security Review MCP server configured."
         },
         "securityReview.serverPath": {
           "type": "string",

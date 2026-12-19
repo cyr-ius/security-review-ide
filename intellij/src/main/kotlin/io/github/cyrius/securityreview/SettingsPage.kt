@@ -49,6 +49,10 @@ class SecreviewConfigurable : BoundConfigurable("Security Review") {
                 textField().bindText(s::fallbackBranch).columns(COLUMNS_MEDIUM)
                     .comment("Branch shown when the current branch has no report. Default: the default branch.")
             }
+            row("Review each commit:") {
+                comboBox(REVIEW_ON_COMMIT).bindItem({ s.reviewOnCommit }, { s.reviewOnCommit = it ?: "ask" })
+                    .comment("off, ask (offer to copy the review prompt) or auto (copy it), for your coding agent.")
+            }
             row("Server path:") {
                 textField().bindText(s::serverPath).columns(COLUMNS_MEDIUM).align(AlignX.FILL)
                     .comment("Path of security-review-ci. Default: PATH, then uvx.")

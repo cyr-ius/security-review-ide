@@ -26,6 +26,7 @@ class SecreviewSettings : PersistentStateComponent<SecreviewSettings.State> {
         var refreshMinutes: Int = 10
         var fallbackBranch: String = ""
         var serverPath: String = ""
+        var reviewOnCommit: String = "ask"
     }
 
     private var state = State()

@@ -9,9 +9,15 @@ import {
 } from "vscode-languageclient/node";
 import {
   MIN_SERVER_VERSION,
+  REVIEW_AGENTS,
+  REVIEW_ON_COMMIT,
+  type ReviewAgent,
+  type ReviewOnCommit,
   SEVERITIES,
   type Settings,
   type Status,
+  buildReviewPrompt,
+  commitFromReflog,
   formatStatus,
   isServerTooOld,
   resolveLaunch,
@@ -21,6 +27,17 @@ import {
 const CI_TOKEN_KEY = "securityReview.ciToken";
 const REFRESH_TOKEN_KEY = "securityReview.refreshToken";
 const MCP_PROVIDER_ID = "securityReview.mcp";
+const CLAUDE_CODE_ID = "anthropic.claude-code";
+/** Settings read by the LSP server: a change restarts it. */
+const SERVER_KEYS = [
+  "controllerUrl",
+  "project",
+  "scanOnSave",
+  "minSeverity",
+  "refreshMinutes",
+  "fallbackBranch",
+  "serverPath",
+];
 
 let client: LanguageClient | undefined;
 let output: vscode.LogOutputChannel;
@@ -229,6 +246,85 @@ function registerMcpProvider(context: vscode.ExtensionContext): void {
   );
 }
 
+function reviewSettings(): { mode: ReviewOnCommit; agent: ReviewAgent } {
+  const cfg = vscode.workspace.getConfiguration("securityReview");
+  const mode = cfg.get<string>("reviewOnCommit", "ask");
+  const agent = cfg.get<string>("reviewAgent", "copilot");
+  return {
+    mode: (REVIEW_ON_COMMIT as readonly string[]).includes(mode) ? (mode as ReviewOnCommit) : "off",
+    agent: (REVIEW_AGENTS as readonly string[]).includes(agent) ? (agent as ReviewAgent) : "copilot",
+  };
+}
+
+/** Hand the review of a commit to the coding agent; it never sends anything itself. */
+async function launchReview(sha: string, agent: ReviewAgent, send: boolean): Promise<void> {
+  const prompt = buildReviewPrompt(sha, readSettings().project);
+  try {
+    if (agent === "copilot") {
+      await vscode.commands.executeCommand("workbench.action.chat.open", {
+        query: prompt,
+        mode: "agent",
+        isPartialQuery: !send,
+      });
+      return;
+    }
+    if (vscode.extensions.getExtension(CLAUDE_CODE_ID)) {
+      // Documented URI handler of Claude Code: it pre-fills the prompt, never submits it.
+      const uri = vscode.Uri.parse(
+        `${vscode.env.uriScheme}://${CLAUDE_CODE_ID}/open?prompt=${encodeURIComponent(prompt)}`,
+      );
+      if (await vscode.env.openExternal(uri)) {
+        return;
+      }
+    }
+  } catch (error) {
+    output.warn(`Review of ${sha.slice(0, 12)}: ${String(error)}`);
+  }
+  await vscode.env.clipboard.writeText(prompt);
+  void vscode.window.showWarningMessage(
+    `Security Review: cannot open ${agent === "copilot" ? "the chat" : "Claude Code"}; the review prompt is in the clipboard.`,
+  );
+}
+
+/** Watch the reflog of each repository and offer (or start) an agent review after a commit. */
+function registerReviewOnCommit(context: vscode.ExtensionContext): void {
+  const handled = new Set<string>();
+  const onReflog = async (uri: vscode.Uri): Promise<void> => {
+    const { mode, agent } = reviewSettings();
+    if (mode === "off") {
+      return;
+    }
+    let sha: string | undefined;
+    try {
+      sha = commitFromReflog(new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)));
+    } catch {
+      return;
+    }
+    if (!sha || handled.has(sha)) {
+      return;
+    }
+    handled.add(sha);
+    if (mode === "auto") {
+      await launchReview(sha, agent, true);
+      return;
+    }
+    const choice = await vscode.window.showInformationMessage(
+      `Security Review: review commit ${sha.slice(0, 12)} with the agent?`,
+      "Review",
+      "Copy prompt",
+    );
+    if (choice === "Review") {
+      await launchReview(sha, agent, true);
+    } else if (choice === "Copy prompt") {
+      await vscode.env.clipboard.writeText(buildReviewPrompt(sha, readSettings().project));
+    }
+  };
+  const watcher = vscode.workspace.createFileSystemWatcher("**/.git/logs/HEAD", false, false, true);
+  watcher.onDidCreate((uri) => void onReflog(uri));
+  watcher.onDidChange((uri) => void onReflog(uri));
+  context.subscriptions.push(watcher);
+}
+
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   output = vscode.window.createOutputChannel("Security Review", { log: true });
   statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 0);
@@ -269,10 +365,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   register("securityReview.signOut", () => runServerCommand("secreview.signOut"));
 
   registerMcpProvider(context);
+  registerReviewOnCommit(context);
 
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration("securityReview") && !onlyMcpUrl(e)) {
+      if (SERVER_KEYS.some((key) => e.affectsConfiguration(`securityReview.${key}`))) {
         void restart(context);
       }
     }),
@@ -280,20 +377,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   await restart(context);
 }
 
-function onlyMcpUrl(e: vscode.ConfigurationChangeEvent): boolean {
-  return (
-    e.affectsConfiguration("securityReview.mcpUrl") &&
-    [
-      "controllerUrl",
-      "project",
-      "scanOnSave",
-      "minSeverity",
-      "refreshMinutes",
-      "fallbackBranch",
-      "serverPath",
-    ].every((key) => !e.affectsConfiguration(`securityReview.${key}`))
-  );
-}
 
 export async function deactivate(): Promise<void> {
   await client?.stop();

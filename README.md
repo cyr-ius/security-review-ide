@@ -57,10 +57,11 @@ release:
 
 ## Releases
 
-1. Release Please keeps one release pull request per extension open on `main`, with its
-   changelog and version.
-2. Merging it creates the tag (`security-review-vscode-vX.Y.Z` or
-   `security-review-intellij-vX.Y.Z`) and a draft GitHub release, then runs `publish.yml`.
+1. Release Please keeps a single release pull request open on `main`, for the extensions that
+   changed since their last release: each keeps its own version and changelog.
+2. Merging it creates one tag per released extension (`security-review-vscode-vX.Y.Z`,
+   `security-review-intellij-vX.Y.Z`) and its draft GitHub release, then runs `publish.yml`
+   for each.
 3. `publish.yml` checks that the tag matches the version and that the minimum server version is
    on PyPI, publishes to the marketplace (approval of the `ide-marketplace` environment), then
    attaches the package to the release and publishes it.

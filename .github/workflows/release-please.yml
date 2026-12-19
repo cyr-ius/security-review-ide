@@ -1,8 +1,10 @@
 ---
 name: Release Please
 
-# One release PR per extension (separate-pull-requests). A tag created with the workflow token
-# triggers no workflow: the merge of a release PR dispatches publish.yml on the new tag.
+# A single release PR for the extensions that changed: both components share
+# .release-please-manifest.json, so one PR per extension would conflict as soon as the other
+# merges. Each extension keeps its own version, changelog and tag. A tag created with the
+# workflow token triggers no workflow: the merge dispatches publish.yml on each new tag.
 on:
   push:
     branches: [main]

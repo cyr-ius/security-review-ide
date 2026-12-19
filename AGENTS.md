@@ -43,9 +43,11 @@ authentication) lives in the main repository: **do not reimplement it here**.
 - One branch, `main`, protected: every change goes through a PR. No `dev` branch.
 - Conventional Commits with the extension as scope: `feat(vscode):`, `fix(intellij):`...
   A commit that touches both directories bumps both extensions.
-- Release Please has one component per extension, **one release PR each**
-  (`separate-pull-requests`). Tags: `security-review-vscode-vX.Y.Z` and
-  `security-review-intellij-vX.Y.Z`. The merge of a release PR dispatches `publish.yml`
+- Release Please has one component per extension, each with its own version, changelog and
+  tag, in **a single release PR** that only holds the extensions that changed (one PR each
+  would conflict on the shared `.release-please-manifest.json`). Tags:
+  `security-review-vscode-vX.Y.Z` and `security-review-intellij-vX.Y.Z`. The merge of the
+  release PR dispatches `publish.yml` for each new tag
   (environment `ide-marketplace`), which publishes to the marketplace and then publishes the
   GitHub release.
 - **An agent never creates or pushes a tag and never merges a Release Please PR without an

@@ -17,6 +17,8 @@ dependencies {
         intellijIdea("2025.3")
         // LSP client, installed from the Marketplace (works on Community and Ultimate).
         plugin("com.redhat.devtools.lsp4ij:0.31.0")
+        // Optional: review prompt of each new commit (securityReview-git.xml).
+        bundledPlugin("Git4Idea")
         pluginVerifier()
     }
     testImplementation(kotlin("test"))

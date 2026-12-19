@@ -164,3 +164,37 @@ data class SecreviewStatus(
         add("Click to refresh")
     }.joinToString("\n")
 }
+
+val REVIEW_ON_COMMIT = listOf("off", "ask", "auto")
+
+/** Review of a commit by the coding agent: pure parts, shared with the VS Code extension. */
+object CommitReview {
+    private val SHA = Regex("^[0-9a-f]{40}([0-9a-f]{24})?$")
+    private val COMMIT_MESSAGE = Regex("^commit( \\((amend|initial|merge)\\))?:")
+    private val PROJECT = Regex("^[A-Za-z0-9._-]{1,100}$")
+
+    /**
+     * SHA of the commit recorded by the last line of `.git/logs/HEAD` when that line is a commit
+     * (`commit`, `commit (amend)`, `commit (initial)`, `commit (merge)`), `null` otherwise
+     * (checkout, pull, rebase, reset...). Reflog line: `<old> <new> <who> <time> <tz>\t<message>`.
+     */
+    fun commitFromReflog(reflog: String): String? {
+        val last = reflog.lineSequence().filter { it.isNotBlank() }.lastOrNull() ?: return null
+        val tab = last.indexOf('\t')
+        if (tab < 0 || !COMMIT_MESSAGE.containsMatchIn(last.substring(tab + 1))) return null
+        return last.split(' ').getOrNull(1)?.takeIf { SHA.matches(it) }
+    }
+
+    /**
+     * Request for the coding agent. Only the validated SHA and the project setting go in: never
+     * the commit message nor any repository text, which could carry instructions for the agent.
+     */
+    fun prompt(sha: String, project: String): String {
+        require(SHA.matches(sha)) { "Invalid commit SHA" }
+        val name = project.trim().takeIf { PROJECT.matches(it) } ?: "the name of the repository"
+        return "Security review of commit $sha: read the change with `git show $sha`, then follow " +
+            "the `security-review` prompt of the Security Review MCP server on it (`request_project`, " +
+            "`scan_code` on each changed file, `get_review_checklist`), and call `save_security_report` " +
+            "once with project $name, the current branch and commit $sha."
+    }
+}

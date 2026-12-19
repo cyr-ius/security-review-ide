@@ -5,13 +5,15 @@
 
     <description><![CDATA[
         Shows the open findings of a Security Review Controller server in the editor: problems at the recorded
-        line, the project gate in the status bar, scan on save and hidden-text detection.
+        line, the project gate in the status bar, scan on save, hidden-text detection and the review
+        prompt of each new commit for your coding agent.
         The plugin starts the <code>security-review-ci lsp</code> language server and keeps your token in the IDE
         password safe. Triage stays in the web interface.
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>
     <depends>com.redhat.devtools.lsp4ij</depends>
+    <depends optional="true" config-file="securityReview-git.xml">Git4Idea</depends>
 
     <extensions defaultExtensionNs="com.redhat.devtools.lsp4ij">
         <server id="securityReview"

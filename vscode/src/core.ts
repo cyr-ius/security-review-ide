@@ -143,3 +143,49 @@ export function formatStatus(status: Status): { text: string; tooltip: string[] 
   }
   return { text, tooltip };
 }
+
+export const REVIEW_ON_COMMIT = ["off", "ask", "auto"] as const;
+export type ReviewOnCommit = (typeof REVIEW_ON_COMMIT)[number];
+export const REVIEW_AGENTS = ["copilot", "claude-code"] as const;
+export type ReviewAgent = (typeof REVIEW_AGENTS)[number];
+
+const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+
+/**
+ * SHA of the commit recorded by the last line of `.git/logs/HEAD` when that line is a commit
+ * (`commit`, `commit (amend)`, `commit (initial)`, `commit (merge)`), `undefined` otherwise
+ * (checkout, pull, rebase, reset...). Reflog line: `<old> <new> <who> <time> <tz>\t<message>`.
+ */
+export function commitFromReflog(reflog: string): string | undefined {
+  const lines = reflog.split("\n").filter((line) => line.trim());
+  const last = lines.at(-1);
+  if (!last) {
+    return undefined;
+  }
+  const tab = last.indexOf("\t");
+  if (tab < 0 || !/^commit( \((amend|initial|merge)\))?:/.test(last.slice(tab + 1))) {
+    return undefined;
+  }
+  const sha = last.split(" ")[1];
+  return sha && SHA.test(sha) ? sha : undefined;
+}
+
+/**
+ * Request sent to the coding agent to review a commit with the Security Review MCP server.
+ * Only the validated SHA and the project setting go in: never the commit message nor any
+ * repository text, which could carry instructions for the agent.
+ */
+export function buildReviewPrompt(sha: string, project: string): string {
+  if (!SHA.test(sha)) {
+    throw new Error("Invalid commit SHA");
+  }
+  const name = /^[A-Za-z0-9._-]{1,100}$/.test(project.trim())
+    ? project.trim()
+    : "the name of the repository";
+  return (
+    `Security review of commit ${sha}: read the change with \`git show ${sha}\`, then follow ` +
+    "the `security-review` prompt of the Security Review MCP server on it (`request_project`, " +
+    "`scan_code` on each changed file, `get_review_checklist`), and call `save_security_report` " +
+    `once with project ${name}, the current branch and commit ${sha}.`
+  );
+}

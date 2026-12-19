@@ -46,7 +46,8 @@ class LogicTest {
 
     @Test
     fun versionCompare() {
-        assertTrue(Versions.isOlder("14.2.9"))
+        assertTrue(Versions.isOlder("14.2.1"))
+        assertFalse(Versions.isOlder("14.2.2"))
         assertFalse(Versions.isOlder("14.3.0"))
         assertFalse(Versions.isOlder("14.3"))
         assertFalse(Versions.isOlder("15.0.0"))

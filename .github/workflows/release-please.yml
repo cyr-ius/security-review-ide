@@ -1,8 +1,10 @@
 ---
 name: Release Please
 
-# One release PR per extension (separate-pull-requests). A tag created with the workflow token
-# triggers no workflow: the merge of a release PR dispatches publish.yml on the new tag.
+# A single release PR for the extensions that changed: both components share
+# .release-please-manifest.json, so one PR per extension would conflict as soon as the other
+# merges. Each extension keeps its own version, changelog and tag. A tag created with the
+# workflow token triggers no workflow: the merge dispatches publish.yml on each new tag.
 on:
   push:
     branches: [main]
@@ -21,7 +23,7 @@ jobs:
       intellij_release_created: ${{ steps.release.outputs['intellij--release_created'] }}
       intellij_tag_name: ${{ steps.release.outputs['intellij--tag_name'] }}
     steps:
-      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         id: release
 
   # Jobs of their own, so that the third-party action above never gets actions: write

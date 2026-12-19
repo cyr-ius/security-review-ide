@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-vscode-v0.3.0...security-review-vscode-v0.4.0) (2026-12-19)
+
+
+### Features
+
+* add marketplace icons ([8d17fd5](https://github.com/cyr-ius/security-review-ide/commit/8d17fd5a894f23f2f2493ef9fb5bd9ee7b455fb9))
+* **vscode:** add marketplace icon ([176bfe3](https://github.com/cyr-ius/security-review-ide/commit/176bfe3459d347b45867776e6c4b2f96ddb860fc))
+
 ## [0.3.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-vscode-v0.2.1...security-review-vscode-v0.3.0) (2026-12-19)
 
 

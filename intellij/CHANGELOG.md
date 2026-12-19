@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-intellij-v0.2.1...security-review-intellij-v0.3.0) (2026-12-19)
+
+
+### Features
+
+* **vscode,intellij:** hand the security review of each commit to the coding agent ([23f6625](https://github.com/cyr-ius/security-review-ide/commit/23f6625b9ade25a48edd94d6d5ec88ed6f873b94))
+* **vscode,intellij:** hand the security review of each commit to the coding agent ([53d2393](https://github.com/cyr-ius/security-review-ide/commit/53d2393e16e9f37bca90a2b8f86763100735b9b0))
+
 ## [0.2.1](https://github.com/cyr-ius/security-review-ide/compare/security-review-intellij-v0.2.0...security-review-intellij-v0.2.1) (2026-12-19)
 
 

@@ -91,6 +91,18 @@ describe("formatStatus", () => {
     assert.ok(text.includes("secreview: 12") && text.includes("2"));
     assert.ok(tooltip.some((l) => l.includes("dev")));
   });
+
+  it("names the branch in the text when the findings come from another branch", () => {
+    const other = formatStatus({ branch: "feat/x", shownBranch: "main", findings: 3 });
+    assert.equal(other.otherBranch, "main");
+    assert.ok(other.text.includes("$(git-branch) main"));
+    assert.ok(other.tooltip.some((l) => l.includes("No report for branch feat/x")));
+
+    const same = formatStatus({ branch: "main", shownBranch: "main", findings: 3 });
+    assert.equal(same.otherBranch, undefined);
+    assert.ok(!same.text.includes("main"));
+    assert.equal(formatStatus({ branch: "main", shownBranch: null }).otherBranch, undefined);
+  });
 });
 
 describe("commitFromReflog", () => {

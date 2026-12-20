@@ -138,6 +138,11 @@ data class SecreviewStatus(
     val authenticated: Boolean? = null,
     val error: String? = null,
 ) {
+    /** Branch whose findings are shown when it is not the current one (fallback), else null. */
+    val otherBranch: String?
+        get() = shownBranch?.takeIf { it != branch }
+
+    /** The text names [otherBranch], so that the count is not read as the current branch's. */
     fun text(): String {
         val count = findings?.toString() ?: "?"
         val gate = when (gatePassed) {
@@ -145,14 +150,18 @@ data class SecreviewStatus(
             false -> " \u2717"
             null -> ""
         }
-        return if (error != null) "secreview: !" else "secreview: $count$gate"
+        val from = otherBranch?.let { " ($it)" } ?: ""
+        return if (error != null) "secreview: !" else "secreview: $count$gate$from"
     }
 
     fun tooltip(): String = buildList {
         add("Security Review")
         project?.let { add("Project: $it") }
         branch?.let { add("Branch: $it") }
-        if (shownBranch != null && shownBranch != branch) add("Findings of: $shownBranch")
+        otherBranch?.let {
+            add("No report for branch ${branch ?: "HEAD"}: findings shown from branch $it")
+            add("Lines of files changed since that report are only weak warnings")
+        }
         findings?.let { add("Open findings: $it") }
         when (gatePassed) {
             true -> add("Gate: passed")

@@ -77,6 +77,17 @@ class LogicTest {
     }
 
     @Test
+    fun statusNamesTheBranchOfOtherFindings() {
+        val other = SecreviewStatus(branch = "feat/x", shownBranch = "main", findings = 3, gatePassed = true)
+        assertEquals("main", other.otherBranch)
+        assertEquals("secreview: 3 \u2713 (main)", other.text())
+        assertTrue(other.tooltip().contains("No report for branch feat/x"))
+        val same = SecreviewStatus(branch = "main", shownBranch = "main", findings = 3)
+        assertNull(same.otherBranch)
+        assertEquals("secreview: 3", same.text())
+    }
+
+    @Test
     fun commitFromReflogKeepsOnlyCommits() {
         val line = { message: String -> "${"a".repeat(40)} ${"b".repeat(40)} Dev <d@example.com> 1 +0100\t$message" }
         for (message in listOf("commit: x", "commit (amend): x", "commit (initial): x", "commit (merge): x")) {

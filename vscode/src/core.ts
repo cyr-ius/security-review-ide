@@ -116,17 +116,37 @@ export interface Status {
   error?: string | null;
 }
 
-/** Status bar text and tooltip lines for a `secreview/status` notification. */
-export function formatStatus(status: Status): { text: string; tooltip: string[] } {
+/** Branch whose findings are shown when it is not the current one (fallback), else undefined. */
+export function otherShownBranch(status: Status): string | undefined {
+  return status.shownBranch && status.shownBranch !== status.branch
+    ? status.shownBranch
+    : undefined;
+}
+
+/**
+ * Status bar text and tooltip lines for a `secreview/status` notification. `otherBranch` is
+ * set when the findings come from another branch than the current one: the text names it, so
+ * that the count is not read as the findings of the current branch.
+ */
+export function formatStatus(status: Status): {
+  text: string;
+  tooltip: string[];
+  otherBranch?: string;
+} {
   const count = status.findings ?? 0;
   let gate = "";
   if (status.gate) {
     gate = status.gate.passed ? " \u2713" : ` \u2717 ${status.gate.blocking ?? 0}`;
   }
-  const text = `$(shield) secreview: ${count}${gate}${status.error ? " $(warning)" : ""}`;
+  const otherBranch = otherShownBranch(status);
+  const from = otherBranch ? ` $(git-branch) ${otherBranch}` : "";
+  const text = `$(shield) secreview: ${count}${gate}${from}${status.error ? " $(warning)" : ""}`;
   const tooltip = [`Project: ${status.project ?? "?"}`, `Branch: ${status.branch ?? "?"}`];
-  if (status.shownBranch && status.shownBranch !== status.branch) {
-    tooltip.push(`Findings shown from branch: ${status.shownBranch}`);
+  if (otherBranch) {
+    tooltip.push(
+      `No report for branch ${status.branch ?? "HEAD"}: findings shown from branch ${otherBranch}.`,
+      "Lines of files changed since that report are only hints (not listed in Problems).",
+    );
   }
   if (status.gate) {
     tooltip.push(
@@ -141,7 +161,7 @@ export function formatStatus(status: Status): { text: string; tooltip: string[] 
   if (status.error) {
     tooltip.push(`Error: ${status.error}`);
   }
-  return { text, tooltip };
+  return { text, tooltip, otherBranch };
 }
 
 export const REVIEW_ON_COMMIT = ["off", "ask", "auto"] as const;

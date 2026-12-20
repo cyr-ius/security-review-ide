@@ -135,8 +135,8 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
     clientOptions,
   );
   next.onNotification("secreview/status", (status: Status) => {
-    const { text, tooltip } = formatStatus(status);
-    setStatusText(text, tooltip.join("\n"));
+    const { text, tooltip, otherBranch } = formatStatus(status);
+    setStatusText(text, tooltip.join("\n"), otherBranch !== undefined);
   });
   next.onRequest(
     "secreview/storeSecret",
@@ -186,9 +186,13 @@ function restart(context: vscode.ExtensionContext): Promise<void> {
   return restarting;
 }
 
-function setStatusText(text: string, tooltip: string): void {
+function setStatusText(text: string, tooltip: string, warn = false): void {
   statusItem.text = text;
   statusItem.tooltip = tooltip;
+  // Findings of another branch than the current one: highlighted so they are not mistaken.
+  statusItem.backgroundColor = warn
+    ? new vscode.ThemeColor("statusBarItem.warningBackground")
+    : undefined;
   statusItem.show();
 }
 

@@ -22,6 +22,7 @@ import {
   type Settings,
   type Status,
   buildFixPrompt,
+  fixActionTitle,
   buildMcpReviewPrompt,
   buildReviewPrompt,
   codebaseReviewLine,
@@ -619,11 +620,12 @@ class FixProvider implements vscode.CodeActionProvider {
       if (!finding) {
         continue;
       }
-      const action = new vscode.CodeAction("Fix with the agent", vscode.CodeActionKind.QuickFix);
+      const title = fixActionTitle(finding);
+      const action = new vscode.CodeAction(title, vscode.CodeActionKind.QuickFix);
       action.diagnostics = [diagnostic];
       action.command = {
         command: "securityReview.fixFinding",
-        title: "Fix with the agent",
+        title,
         arguments: [finding],
       };
       actions.push(action);

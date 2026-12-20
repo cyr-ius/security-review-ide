@@ -25,6 +25,15 @@ class SecreviewServerFactory : LanguageServerFactory {
     override fun createConnectionProvider(project: Project): StreamConnectionProvider = SecreviewConnectionProvider(project)
 
     override fun createLanguageClient(project: Project): LanguageClientImpl = SecreviewLanguageClient(project)
+
+    override fun getServerInterface(): Class<out LanguageServer> = SecreviewServerApi::class.java
+}
+
+/** Requests of the contract sent by the plugin to the server. */
+interface SecreviewServerApi : LanguageServer {
+    /** Open findings read by the last refresh, for the Security Review tool window. */
+    @JsonRequest("secreview/findings")
+    fun findings(): CompletableFuture<JsonObject>
 }
 
 /** Starts `security-review-ci lsp`; tokens go through the process environment only. */
@@ -107,7 +116,38 @@ object StatusParser {
             codebaseReviewDue = review?.let { bool(it, "due") },
             codebaseReviewReasons = reasons,
             codebaseReviewLastAt = review?.let { str(it, "lastReviewAt") },
+            summaryCode = counts(json, "code"),
+            summaryDependency = counts(json, "dependency"),
         )
+    }
+
+    /** Counts by severity of a group of `summary`, null when the server does not send it. */
+    private fun counts(json: JsonObject, group: String): Map<String, Int>? {
+        val summary = json.get("summary")?.takeIf { it.isJsonObject }?.asJsonObject ?: return null
+        val counts = summary.get(group)?.takeIf { it.isJsonObject }?.asJsonObject ?: return emptyMap()
+        return counts.entrySet().mapNotNull { (severity, value) ->
+            value.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.let { severity to it.asInt }
+        }.toMap()
+    }
+
+    /** Findings of the answer to `secreview/findings`. */
+    fun findings(json: JsonObject): List<ListedFinding> {
+        fun str(o: JsonObject, k: String) = o.get(k)?.takeIf { it.isJsonPrimitive }?.asString
+        fun int(o: JsonObject, k: String) = o.get(k)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt
+        val items = json.get("findings")?.takeIf { it.isJsonArray }?.asJsonArray ?: return emptyList()
+        return items.filter { it.isJsonObject }.map { it.asJsonObject }.map { o ->
+            ListedFinding(
+                id = int(o, "id"),
+                title = str(o, "title") ?: "",
+                severity = str(o, "severity") ?: "medium",
+                category = str(o, "category") ?: "code",
+                ruleId = str(o, "ruleId") ?: "",
+                file = str(o, "file"),
+                line = int(o, "line"),
+                uri = str(o, "uri"),
+                url = str(o, "url"),
+            )
+        }
     }
 }
 

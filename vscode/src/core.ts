@@ -120,6 +120,8 @@ export interface Status {
     reasons?: string[];
     lastReviewAt?: string | null;
   } | null;
+  /** Every open finding by group and severity (absent: server without it). */
+  summary?: Summary | null;
 }
 
 /** Tooltip line of a due codebase review, undefined when none is due. */
@@ -155,7 +157,10 @@ export function formatStatus(status: Status): {
   tooltip: string[];
   otherBranch?: string;
 } {
-  const count = status.findings ?? 0;
+  const code = status.summary ? describeCounts(status.summary.code) : undefined;
+  const deps = status.summary ? describeCounts(status.summary.dependency) : undefined;
+  const count =
+    code && deps ? `${code.total} \u00b7 $(package) ${deps.total}` : `${status.findings ?? 0}`;
   let gate = "";
   if (status.gate) {
     gate = status.gate.passed ? " \u2713" : ` \u2717 ${status.gate.blocking ?? 0}`;
@@ -167,6 +172,13 @@ export function formatStatus(status: Status): {
     `$(shield) secreview: ${count}${gate}${from}${due ? " $(search) review due" : ""}` +
     `${status.error ? " $(warning)" : ""}`;
   const tooltip = [`Project: ${status.project ?? "?"}`, `Branch: ${status.branch ?? "?"}`];
+  if (code && deps) {
+    tooltip.push(
+      `Code: ${code.total}${code.detail ? ` (${code.detail})` : ""}`,
+      `Dependencies: ${deps.total}${deps.detail ? ` (${deps.detail})` : ""}`,
+      `Shown in the editor: ${status.findings ?? 0} (Minimum severity, files present locally)`,
+    );
+  }
   if (due) {
     tooltip.push(`${due}: click, then "Review the whole codebase"`);
   }
@@ -352,4 +364,99 @@ export function buildMcpReviewPrompt(
     `Security review of ${what}: read the code, then follow the \`security-review\` prompt of ` +
     `the Security Review MCP server on it (\`request_project\` first), ${save}`
   );
+}
+
+export const FINDING_GROUPS = ["code", "dependency"] as const;
+export type FindingGroup = (typeof FINDING_GROUPS)[number];
+export type Summary = Partial<Record<FindingGroup, Partial<Record<Severity, number>>>>;
+
+/** An open finding of `secreview/findings`. */
+export interface ListedFinding {
+  id?: number | null;
+  title?: string;
+  severity?: string;
+  category?: string;
+  ruleId?: string;
+  file?: string | null;
+  line?: number | null;
+  uri?: string | null;
+  url?: string | null;
+}
+
+/** Total and `2 high, 6 medium` (worst first, zeros left out) of a group of the summary. */
+export function describeCounts(counts: Partial<Record<Severity, number>> = {}): {
+  total: number;
+  detail: string;
+} {
+  const parts: string[] = [];
+  let total = 0;
+  for (const severity of [...SEVERITIES].reverse()) {
+    const n = Math.max(0, Math.trunc(counts[severity] ?? 0));
+    total += n;
+    if (n > 0) {
+      parts.push(`${n} ${severity}`);
+    }
+  }
+  return { total, detail: parts.join(", ") };
+}
+
+export interface SeverityNode {
+  severity: Severity;
+  findings: ListedFinding[];
+}
+
+export interface GroupNode {
+  group: FindingGroup;
+  label: string;
+  count: number;
+  severities: SeverityNode[];
+}
+
+/** Findings of the view by group (Code, Dependencies), then by severity, worst first. */
+export function groupFindings(findings: ListedFinding[]): GroupNode[] {
+  return FINDING_GROUPS.map((group) => {
+    const inGroup = findings.filter(
+      (f) => (f.category === "dependency" ? "dependency" : "code") === group,
+    );
+    const severities = [...SEVERITIES]
+      .reverse()
+      .map((severity) => ({
+        severity,
+        findings: inGroup.filter(
+          (f) => ((SEVERITIES as readonly string[]).includes(f.severity ?? "") ? f.severity : "medium") === severity,
+        ),
+      }))
+      .filter((node) => node.findings.length > 0);
+    return {
+      group,
+      label: group === "dependency" ? "Dependencies" : "Code",
+      count: inGroup.length,
+      severities,
+    };
+  });
+}
+
+/** `app/db.py:42`, or the rule when the finding has no file. */
+export function findingLocation(finding: ListedFinding): string {
+  if (finding.file) {
+    return finding.line ? `${finding.file}:${finding.line}` : finding.file;
+  }
+  return finding.ruleId ?? "";
+}
+
+/**
+ * Link of a finding that the editor may open: only a page of the Controller server the
+ * extension is configured with (the server sends it, but the editor checks it).
+ */
+export function findingLink(url: string | null | undefined, controllerUrl: string): string | undefined {
+  if (!url || !controllerUrl) {
+    return undefined;
+  }
+  let base: string;
+  try {
+    base = validateServerUrl(controllerUrl);
+  } catch {
+    return undefined;
+  }
+  return url.startsWith(`${base}/ui/`) ? url : undefined;
 }

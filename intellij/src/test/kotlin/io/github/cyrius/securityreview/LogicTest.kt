@@ -151,4 +151,45 @@ class LogicTest {
             SecreviewStatus(codebaseReviewDue = true, codebaseReviewReasons = listOf("interval")).codebaseReviewLine(),
         )
     }
+
+    @Test
+    fun statusSeparatesCodeAndDependencies() {
+        val status = SecreviewStatus(
+            findings = 5,
+            gatePassed = true,
+            summaryCode = mapOf("high" to 2, "medium" to 6),
+            summaryDependency = mapOf("critical" to 1, "high" to 3, "info" to 0),
+        )
+        assertEquals("secreview: 8 \u00b7 deps 4 \u2713", status.text())
+        assertTrue(status.tooltip().contains("Code: 8 (2 high, 6 medium)"))
+        assertTrue(status.tooltip().contains("Dependencies: 4 (1 critical, 3 high)"))
+        assertTrue(status.tooltip().contains("Shown in the editor: 5"))
+        assertEquals("secreview: 5", SecreviewStatus(findings = 5).text())
+    }
+
+    @Test
+    fun findingsAreGroupedThenSortedBySeverity() {
+        val groups = Findings.group(
+            listOf(
+                ListedFinding(id = 1, severity = "medium"),
+                ListedFinding(id = 2, severity = "critical", category = "dependency"),
+                ListedFinding(id = 3, severity = "high", category = "secret"),
+                ListedFinding(id = 4, severity = "bogus"),
+            ),
+        )
+        assertEquals(listOf("Code", "Dependencies"), groups.map { it.first })
+        assertEquals(listOf("high" to listOf(3), "medium" to listOf(1, 4)), groups[0].second.map { (s, f) -> s to f.map { it.id } })
+        assertEquals("SQLi \u2014 app/db.py:42", ListedFinding(title = "SQLi", file = "app/db.py", line = 42).toString())
+        assertEquals("GHSA-x", ListedFinding(ruleId = "GHSA-x").location())
+    }
+
+    @Test
+    fun findingLinkOnlyToTheConfiguredController() {
+        val base = "https://sr.example.com"
+        assertEquals("$base/ui/findings/4", Findings.link("$base/ui/findings/4", "$base/"))
+        assertNull(Findings.link("https://evil.example/ui/findings/4", base))
+        assertNull(Findings.link("$base/api/v1/x", base))
+        assertNull(Findings.link("$base/ui/findings/4", ""))
+        assertNull(Findings.link("http://sr.example.com/ui/findings/4", "http://sr.example.com"))
+    }
 }

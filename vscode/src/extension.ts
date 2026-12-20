@@ -9,6 +9,8 @@ import {
 } from "vscode-languageclient/node";
 import {
   DEPENDENCY_FILES,
+  type GroupNode,
+  type ListedFinding,
   MAX_REVIEW_FILES,
   type McpReview,
   MIN_SERVER_VERSION,
@@ -23,7 +25,10 @@ import {
   buildReviewPrompt,
   codebaseReviewLine,
   commitFromReflog,
+  findingLink,
+  findingLocation,
   formatStatus,
+  groupFindings,
   isDependencyFile,
   isServerTooOld,
   resolveLaunch,
@@ -49,6 +54,8 @@ let client: LanguageClient | undefined;
 let output: vscode.LogOutputChannel;
 let statusItem: vscode.StatusBarItem;
 let restarting: Promise<void> = Promise.resolve();
+let findingsView: FindingsProvider;
+let findingsTree: vscode.TreeView<ViewNode>;
 /** Projects whose due codebase review was already notified in this session. */
 const dueNotified = new Set<string>();
 
@@ -146,6 +153,7 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
     const { text, tooltip, otherBranch } = formatStatus(status);
     setStatusText(text, tooltip.join("\n"), otherBranch !== undefined);
     notifyCodebaseReview(status);
+    void loadFindings(next);
   });
   next.onRequest(
     "secreview/storeSecret",
@@ -418,6 +426,130 @@ function notifyCodebaseReview(status: Status): void {
     .then((choice) => (choice ? reviewCodebase() : undefined));
 }
 
+type ViewNode =
+  | { kind: "group"; node: GroupNode }
+  | { kind: "severity"; group: string; severity: string; findings: ListedFinding[] }
+  | { kind: "finding"; finding: ListedFinding };
+
+const SEVERITY_ICONS: Record<string, string> = {
+  critical: "error",
+  high: "error",
+  medium: "warning",
+  low: "info",
+  info: "circle-outline",
+};
+
+/** View "Security Review": the open findings of the shown branch, by group and severity. */
+class FindingsProvider implements vscode.TreeDataProvider<ViewNode> {
+  private readonly changed = new vscode.EventEmitter<void>();
+  readonly onDidChangeTreeData = this.changed.event;
+  private groups: GroupNode[] = [];
+  branch = "";
+
+  update(findings: ListedFinding[], branch: string): void {
+    this.groups = groupFindings(findings);
+    this.branch = branch;
+    this.changed.fire();
+  }
+
+  getChildren(element?: ViewNode): ViewNode[] {
+    if (!element) {
+      return this.groups.map((node) => ({ kind: "group", node }));
+    }
+    if (element.kind === "group") {
+      return element.node.severities.map((s) => ({
+        kind: "severity",
+        group: element.node.group,
+        severity: s.severity,
+        findings: s.findings,
+      }));
+    }
+    if (element.kind === "severity") {
+      return element.findings.map((finding) => ({ kind: "finding", finding }));
+    }
+    return [];
+  }
+
+  getTreeItem(element: ViewNode): vscode.TreeItem {
+    if (element.kind === "group") {
+      const item = new vscode.TreeItem(
+        `${element.node.label} (${element.node.count})`,
+        element.node.count
+          ? vscode.TreeItemCollapsibleState.Expanded
+          : vscode.TreeItemCollapsibleState.None,
+      );
+      item.iconPath = new vscode.ThemeIcon(element.node.group === "dependency" ? "package" : "code");
+      return item;
+    }
+    if (element.kind === "severity") {
+      const label = element.severity[0].toUpperCase() + element.severity.slice(1);
+      const item = new vscode.TreeItem(
+        `${label} (${element.findings.length})`,
+        vscode.TreeItemCollapsibleState.Collapsed,
+      );
+      item.id = `${element.group}/${element.severity}`;
+      item.iconPath = new vscode.ThemeIcon(SEVERITY_ICONS[element.severity] ?? "circle-outline");
+      return item;
+    }
+    const finding = element.finding;
+    const item = new vscode.TreeItem(finding.title || finding.ruleId || "Finding");
+    item.description = findingLocation(finding);
+    item.tooltip = [finding.title, finding.ruleId, findingLocation(finding)]
+      .filter(Boolean)
+      .join("\n");
+    item.iconPath = new vscode.ThemeIcon(SEVERITY_ICONS[finding.severity ?? ""] ?? "circle-outline");
+    item.command = {
+      command: "securityReview.openListedFinding",
+      title: "Open",
+      arguments: [finding],
+    };
+    return item;
+  }
+}
+
+/** Read `secreview/findings` for the view; hidden when the server does not answer it. */
+async function loadFindings(languageClient: LanguageClient): Promise<void> {
+  try {
+    const listing = await languageClient.sendRequest<{
+      shownBranch?: string | null;
+      findings?: ListedFinding[];
+    }>("secreview/findings");
+    const findings = Array.isArray(listing?.findings) ? listing.findings : [];
+    findingsView.update(findings, listing?.shownBranch ?? "");
+    findingsTree.description = listing?.shownBranch ?? "";
+    await vscode.commands.executeCommand("setContext", "securityReview.findingsView", true);
+  } catch (error) {
+    output.info(`Findings view unavailable (security-review-ci 14.5.0 or later): ${String(error)}`);
+    await vscode.commands.executeCommand("setContext", "securityReview.findingsView", false);
+  }
+}
+
+/** Open a finding of the view: its local file at its line, else its page on the Controller. */
+async function openListedFinding(finding?: ListedFinding): Promise<void> {
+  if (!finding) {
+    return;
+  }
+  if (finding.uri) {
+    const uri = vscode.Uri.parse(finding.uri);
+    if (uri.scheme === "file") {
+      const line = Math.max(0, (finding.line ?? 1) - 1);
+      await vscode.window.showTextDocument(uri, {
+        selection: new vscode.Range(line, 0, line, 0),
+        preview: true,
+      });
+      return;
+    }
+  }
+  const link = findingLink(finding.url, readSettings().controllerUrl);
+  if (link) {
+    await vscode.env.openExternal(vscode.Uri.parse(link));
+  } else {
+    void vscode.window.showInformationMessage(
+      "Security Review: this finding has no local file nor page to open.",
+    );
+  }
+}
+
 /** Watch the reflog of each repository and offer (or start) an agent review after a commit. */
 function registerReviewOnCommit(context: vscode.ExtensionContext): void {
   const handled = new Set<string>();
@@ -497,6 +629,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   register("securityReview.reviewDependencies", reviewDependencies);
   register("securityReview.reviewCodebase", reviewCodebase);
   register("securityReview.menu", showMenu);
+  register("securityReview.openListedFinding", openListedFinding);
+  findingsView = new FindingsProvider();
+  findingsTree = vscode.window.createTreeView("securityReview.findings", {
+    treeDataProvider: findingsView,
+  });
+  context.subscriptions.push(findingsTree);
   register("securityReview.signIn", () => runServerCommand("secreview.signIn"));
   register("securityReview.signOut", () => runServerCommand("secreview.signOut"));
 

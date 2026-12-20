@@ -141,6 +141,9 @@ data class SecreviewStatus(
     val codebaseReviewDue: Boolean? = null,
     val codebaseReviewReasons: List<String> = emptyList(),
     val codebaseReviewLastAt: String? = null,
+    /** Every open finding by severity, code and vulnerable dependencies (null: server without it). */
+    val summaryCode: Map<String, Int>? = null,
+    val summaryDependency: Map<String, Int>? = null,
 ) {
     /** Tooltip line of a due codebase review, null when none is due. */
     fun codebaseReviewLine(): String? {
@@ -162,7 +165,9 @@ data class SecreviewStatus(
 
     /** The text names [otherBranch], so that the count is not read as the current branch's. */
     fun text(): String {
-        val count = findings?.toString() ?: "?"
+        val code = summaryCode?.let { Findings.describe(it) }
+        val deps = summaryDependency?.let { Findings.describe(it) }
+        val count = if (code != null && deps != null) "${code.first} \u00b7 deps ${deps.first}" else findings?.toString() ?: "?"
         val gate = when (gatePassed) {
             true -> " \u2713"
             false -> " \u2717"
@@ -181,7 +186,15 @@ data class SecreviewStatus(
             add("No report for branch ${branch ?: "HEAD"}: findings shown from branch $it")
             add("Lines of files changed since that report are only weak warnings")
         }
-        findings?.let { add("Open findings: $it") }
+        val code = summaryCode?.let { Findings.describe(it) }
+        val deps = summaryDependency?.let { Findings.describe(it) }
+        if (code != null && deps != null) {
+            add("Code: ${code.first}${code.second.takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: ""}")
+            add("Dependencies: ${deps.first}${deps.second.takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: ""}")
+            findings?.let { add("Shown in the editor: $it (Minimum severity, files present locally)") }
+        } else {
+            findings?.let { add("Open findings: $it") }
+        }
         when (gatePassed) {
             true -> add("Gate: passed")
             false -> add("Gate: blocked (${gateBlocking ?: "?"} blocking, fail on ${gateFailOn ?: "?"})")
@@ -289,5 +302,53 @@ object McpReview {
             "Security review of $what: read the code, then follow the `security-review` prompt of " +
                 "the Security Review MCP server on it (`request_project` first), $save"
         }
+    }
+}
+
+/** An open finding of `secreview/findings`. */
+data class ListedFinding(
+    val id: Int? = null,
+    val title: String = "",
+    val severity: String = "medium",
+    val category: String = "code",
+    val ruleId: String = "",
+    val file: String? = null,
+    val line: Int? = null,
+    val uri: String? = null,
+    val url: String? = null,
+) {
+    /** `app/db.py:42`, or the rule when the finding has no file. */
+    fun location(): String = file?.let { f -> line?.let { "$f:$it" } ?: f } ?: ruleId
+
+    override fun toString(): String = listOf(title.ifBlank { ruleId.ifBlank { "Finding" } }, location())
+        .filter { it.isNotBlank() }
+        .joinToString(" \u2014 ")
+}
+
+/** Summary and view of the open findings: pure parts, shared with the VS Code extension. */
+object Findings {
+    val SEVERITIES = listOf("critical", "high", "medium", "low", "info")
+
+    /** Total and `2 high, 6 medium` (worst first, zeros left out) of a group of the summary. */
+    fun describe(counts: Map<String, Int>): Pair<Int, String> {
+        val present = SEVERITIES.mapNotNull { s -> counts[s]?.takeIf { it > 0 }?.let { s to it } }
+        return present.sumOf { it.second } to present.joinToString(", ") { "${it.second} ${it.first}" }
+    }
+
+    /** Findings by group ("Code", "Dependencies"), then by severity, worst first, empty severities left out. */
+    fun group(findings: List<ListedFinding>): List<Pair<String, List<Pair<String, List<ListedFinding>>>>> =
+        listOf("code" to "Code", "dependency" to "Dependencies").map { (group, label) ->
+            val inGroup = findings.filter { (if (it.category == "dependency") "dependency" else "code") == group }
+            val bySeverity = SEVERITIES.map { s ->
+                s to inGroup.filter { (if (it.severity in SEVERITIES) it.severity else "medium") == s }
+            }.filter { it.second.isNotEmpty() }
+            label to bySeverity
+        }
+
+    /** Link of a finding the IDE may open: only a page of the configured Controller server. */
+    fun link(url: String?, controllerUrl: String): String? {
+        if (url.isNullOrBlank() || controllerUrl.isBlank() || UrlRules.validationError(controllerUrl) != null) return null
+        val base = UrlRules.normalize(controllerUrl).removeSuffix("/ui").removeSuffix("/api/v1").removeSuffix("/api")
+        return url.takeIf { it.startsWith("$base/ui/") }
     }
 }

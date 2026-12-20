@@ -50,3 +50,13 @@ describe("review commands", () => {
     assert.ok(!regex.test("package.py") && !regex.test("xpackage.json"));
   });
 });
+
+describe("findings view", () => {
+  it("is in the explorer, hidden until the server answers secreview/findings", () => {
+    const [view] = manifest.contributes.views.explorer;
+    assert.equal(view.id, "securityReview.findings");
+    assert.equal(view.when, "securityReview.findingsView");
+    const title = manifest.contributes.menus["view/title"].map((m: { command: string }) => m.command);
+    assert.deepEqual(title, ["securityReview.refresh", "securityReview.reviewDependencies"]);
+  });
+});

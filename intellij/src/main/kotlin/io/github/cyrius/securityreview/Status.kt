@@ -27,6 +27,7 @@ class SecreviewStatusService(private val project: Project) {
     fun update(value: SecreviewStatus?) {
         status = value
         WindowManager.getInstance().getStatusBar(project)?.updateWidget(WIDGET_ID)
+        if (value != null) FindingsService.getInstance(project).load()
         val line = value?.codebaseReviewLine() ?: return
         if (!dueNotified.add(value.project ?: "")) return
         NotificationGroupManager.getInstance().getNotificationGroup("Security Review")

@@ -15,6 +15,7 @@ describe("Security Review extension", () => {
       "securityReview.reviewDependencies",
       "securityReview.reviewCodebase",
       "securityReview.menu",
+      "securityReview.openListedFinding",
     ]) {
       assert.ok(commands.includes(id), id);
     }

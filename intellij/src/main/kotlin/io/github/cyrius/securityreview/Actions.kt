@@ -118,7 +118,8 @@ class ReviewDependenciesAction : AnAction() {
 
     override fun update(e: AnActionEvent) {
         val files = e.getData(CommonDataKeys.VIRTUAL_FILE_ARRAY)
-        val fromMenu = e.place == ActionPlaces.MAIN_MENU || e.place == ActionPlaces.ACTION_SEARCH
+        val fromMenu = e.place == ActionPlaces.MAIN_MENU || e.place == ActionPlaces.ACTION_SEARCH ||
+            e.place == FINDINGS_TOOLBAR
         e.presentation.isEnabledAndVisible = e.project != null &&
             (fromMenu || files?.any { McpReview.isDependencyFile(it.name) } == true)
     }

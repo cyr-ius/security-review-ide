@@ -54,7 +54,8 @@
       },
       {
         "command": "securityReview.refresh",
-        "title": "Security Review: Refresh"
+        "title": "Security Review: Refresh",
+        "icon": "$(refresh)"
       },
       {
         "command": "securityReview.scanFile",
@@ -74,7 +75,8 @@
       },
       {
         "command": "securityReview.reviewDependencies",
-        "title": "Security Review: Dependency review (agent)"
+        "title": "Security Review: Dependency review (agent)",
+        "icon": "$(package)"
       },
       {
         "command": "securityReview.reviewCodebase",
@@ -83,6 +85,10 @@
       {
         "command": "securityReview.menu",
         "title": "Security Review: Menu"
+      },
+      {
+        "command": "securityReview.openListedFinding",
+        "title": "Security Review: Open finding"
       }
     ],
     "menus": {
@@ -108,6 +114,33 @@
           "command": "securityReview.reviewDependencies",
           "when": "resourceScheme == file && resourceFilename =~ /^(package\\.json|package-lock\\.json|npm-shrinkwrap\\.json|yarn\\.lock|pnpm-lock\\.yaml|pyproject\\.toml|uv\\.lock|poetry\\.lock|Pipfile|Pipfile\\.lock|requirements\\.txt|pom\\.xml|build\\.gradle|build\\.gradle\\.kts|gradle\\.lockfile|go\\.mod|go\\.sum|Cargo\\.toml|Cargo\\.lock|composer\\.json|composer\\.lock|Gemfile|Gemfile\\.lock|packages\\.lock\\.json|Directory\\.Packages\\.props)$/",
           "group": "securityReview@2"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "securityReview.refresh",
+          "when": "view == securityReview.findings",
+          "group": "navigation@1"
+        },
+        {
+          "command": "securityReview.reviewDependencies",
+          "when": "view == securityReview.findings",
+          "group": "navigation@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "securityReview.openListedFinding",
+          "when": "false"
+        }
+      ]
+    },
+    "views": {
+      "explorer": [
+        {
+          "id": "securityReview.findings",
+          "name": "Security Review",
+          "when": "securityReview.findingsView"
         }
       ]
     },

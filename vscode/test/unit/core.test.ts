@@ -1,5 +1,9 @@
 import * as assert from "node:assert/strict";
 import {
+  describeCounts,
+  findingLink,
+  findingLocation,
+  groupFindings,
   DEPENDENCY_FILES,
   MAX_REVIEW_FILES,
   buildMcpReviewPrompt,
@@ -206,5 +210,58 @@ describe("codebase review due", () => {
       codebaseReviewLine({ codebaseReview: { due: true, reasons: ["interval"] } }),
       "Full codebase review due (periodic), last one: never",
     );
+  });
+});
+
+describe("summary of the findings", () => {
+  it("separates code and dependencies in the status bar", () => {
+    const { text, tooltip } = formatStatus({
+      findings: 5,
+      gate: { passed: true },
+      summary: {
+        code: { high: 2, medium: 6 },
+        dependency: { critical: 1, high: 3, info: 0 },
+      },
+    });
+    assert.ok(text.includes("secreview: 8 \u00b7 $(package) 4 \u2713"));
+    assert.ok(tooltip.includes("Code: 8 (2 high, 6 medium)"));
+    assert.ok(tooltip.includes("Dependencies: 4 (1 critical, 3 high)"));
+    assert.ok(tooltip.some((l) => l.startsWith("Shown in the editor: 5")));
+    assert.ok(formatStatus({ findings: 5 }).text.includes("secreview: 5"));
+    assert.deepEqual(describeCounts({}), { total: 0, detail: "" });
+  });
+
+  it("groups the findings of the view by group then severity, worst first", () => {
+    const groups = groupFindings([
+      { id: 1, severity: "medium", category: "code" },
+      { id: 2, severity: "critical", category: "dependency" },
+      { id: 3, severity: "high", category: "secret" },
+      { id: 4, severity: "bogus", category: "code" },
+    ]);
+    assert.deepEqual(
+      groups.map((g) => [g.label, g.count]),
+      [
+        ["Code", 3],
+        ["Dependencies", 1],
+      ],
+    );
+    assert.deepEqual(
+      groups[0].severities.map((s) => [s.severity, s.findings.map((f) => f.id)]),
+      [
+        ["high", [3]],
+        ["medium", [1, 4]],
+      ],
+    );
+    assert.equal(findingLocation({ file: "app/db.py", line: 42 }), "app/db.py:42");
+    assert.equal(findingLocation({ ruleId: "GHSA-x" }), "GHSA-x");
+  });
+
+  it("opens only pages of the configured Controller server", () => {
+    const base = "https://sr.example.com";
+    assert.equal(findingLink(`${base}/ui/findings/4`, base), `${base}/ui/findings/4`);
+    assert.equal(findingLink("https://evil.example/ui/findings/4", base), undefined);
+    assert.equal(findingLink(`${base}/api/v1/x`, base), undefined);
+    assert.equal(findingLink(`${base}/ui/findings/4`, ""), undefined);
+    assert.equal(findingLink(null, base), undefined);
   });
 });

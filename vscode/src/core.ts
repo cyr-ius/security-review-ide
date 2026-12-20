@@ -518,6 +518,16 @@ export function findingMarkdown(finding: ListedFinding, link?: string): string {
 const RULE = /^[A-Za-z0-9._:-]{1,60}$/;
 
 /**
+ * Title of the "Fix with the agent" quick fix: it names the rule, so that the light bulb of a line
+ * with several findings tells which one each action fixes.
+ */
+export function fixActionTitle(finding: ListedFinding): string {
+  return finding.ruleId && RULE.test(finding.ruleId)
+    ? `Fix ${finding.ruleId} with the agent`
+    : "Fix with the agent";
+}
+
+/**
  * Request sent to the coding agent to explain and fix a finding. Only checked ids, the rule,
  * a checked path and the line go in: never the text of the finding (description, excerpt...),
  * which could carry instructions for the agent; the agent reads it with the MCP server.

@@ -1,6 +1,7 @@
 import * as assert from "node:assert/strict";
 import {
   buildFixPrompt,
+  fixActionTitle,
   escapeMarkdown,
   findingMarkdown,
   describeCounts,
@@ -21,6 +22,7 @@ import {
   isServerTooOld,
   resolveLaunch,
   validateServerUrl,
+  type ListedFinding,
 } from "../../src/core";
 
 describe("validateServerUrl", () => {
@@ -302,5 +304,11 @@ describe("explanation and fix of a finding", () => {
     const unsafe = buildFixPrompt({ ...finding, file: "a`b.py", ruleId: "x y" }, "p");
     assert.ok(!unsafe.includes("a`b") && !unsafe.includes("x y"));
     assert.throws(() => buildFixPrompt({ ...finding, reportId: null }, "p"), /no id/);
+  });
+
+  it("names the rule in the title of the fix action", () => {
+    assert.equal(fixActionTitle({ ruleId: "CWE-362" } as ListedFinding), "Fix CWE-362 with the agent");
+    assert.equal(fixActionTitle({ ruleId: "x y" } as ListedFinding), "Fix with the agent");
+    assert.equal(fixActionTitle({} as ListedFinding), "Fix with the agent");
   });
 });

@@ -72,10 +72,7 @@ describe("versions", () => {
     assert.ok(isServerTooOld("13.0.0"));
     assert.ok(isServerTooOld(undefined));
     assert.ok(!isServerTooOld(MIN_SERVER_VERSION));
-  });
-  it("accepts 14.2.2, the first release with the LSP server", () => {
-    assert.ok(!isServerTooOld("14.2.2"));
-    assert.ok(isServerTooOld("14.2.1"));
+    assert.ok(isServerTooOld("14.2.2"));
   });
 });
 

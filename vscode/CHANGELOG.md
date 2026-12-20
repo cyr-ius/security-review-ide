@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-vscode-v0.5.1...security-review-vscode-v0.6.0) (2026-12-20)
+
+
+### Features
+
+* **vscode,intellij:** support ordered fallback branch lists ([65f8e8f](https://github.com/cyr-ius/security-review-ide/commit/65f8e8f5d25f2b194875a906e3e9ad3bb78d8fed))
+* **vscode,intellij:** support ordered fallback branch lists ([ddefe95](https://github.com/cyr-ius/security-review-ide/commit/ddefe9558ed8539e9ab28fb5b23707e97c1e082d))
+
 ## [0.5.1](https://github.com/cyr-ius/security-review-ide/compare/security-review-vscode-v0.5.0...security-review-vscode-v0.5.1) (2026-12-20)
 
 

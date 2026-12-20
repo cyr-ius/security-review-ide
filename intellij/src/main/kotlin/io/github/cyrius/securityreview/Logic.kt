@@ -137,7 +137,25 @@ data class SecreviewStatus(
     val gateBlocking: Int? = null,
     val authenticated: Boolean? = null,
     val error: String? = null,
+    /** A review of the whole repository is asked on the project (null: server without it). */
+    val codebaseReviewDue: Boolean? = null,
+    val codebaseReviewReasons: List<String> = emptyList(),
+    val codebaseReviewLastAt: String? = null,
 ) {
+    /** Tooltip line of a due codebase review, null when none is due. */
+    fun codebaseReviewLine(): String? {
+        if (codebaseReviewDue != true) return null
+        val reasons = codebaseReviewReasons.mapNotNull {
+            when (it) {
+                "requested" -> "asked by a person"
+                "interval" -> "periodic"
+                else -> null
+            }
+        }
+        val why = if (reasons.isEmpty()) "" else " (${reasons.joinToString(", ")})"
+        return "Full codebase review due$why, last one: ${codebaseReviewLastAt?.take(10) ?: "never"}"
+    }
+
     /** Branch whose findings are shown when it is not the current one (fallback), else null. */
     val otherBranch: String?
         get() = shownBranch?.takeIf { it != branch }
@@ -151,7 +169,8 @@ data class SecreviewStatus(
             null -> ""
         }
         val from = otherBranch?.let { " ($it)" } ?: ""
-        return if (error != null) "secreview: !" else "secreview: $count$gate$from"
+        val due = if (codebaseReviewDue == true) " \u00b7 review due" else ""
+        return if (error != null) "secreview: !" else "secreview: $count$gate$from$due"
     }
 
     fun tooltip(): String = buildList {
@@ -168,6 +187,7 @@ data class SecreviewStatus(
             false -> add("Gate: blocked (${gateBlocking ?: "?"} blocking, fail on ${gateFailOn ?: "?"})")
             null -> add("Gate: unknown")
         }
+        codebaseReviewLine()?.let { add("$it: Tools > Security Review > Review the Whole Codebase") }
         if (authenticated == false) add("Not signed in")
         error?.let { add("Error: $it") }
         add("Click to refresh")
@@ -205,5 +225,69 @@ object CommitReview {
             "the `security-review` prompt of the Security Review MCP server on it (`request_project`, " +
             "`scan_code` on each changed file, `get_review_checklist`), and call `save_security_report` " +
             "once with project $name, the current branch and commit $sha."
+    }
+}
+
+/** Reviews of the Security Review MCP server handed to the coding agent: shared with VS Code. */
+object McpReview {
+    const val SECURITY = "security-review"
+    const val DEPENDENCIES = "dependency-review"
+    const val CODEBASE = "codebase-review"
+    const val MAX_FILES = 20
+
+    /** Manifests and lockfiles offered to the `dependency-review` prompt (file names). */
+    val DEPENDENCY_FILES = setOf(
+        "package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml",
+        "pyproject.toml", "uv.lock", "poetry.lock", "Pipfile", "Pipfile.lock", "requirements.txt",
+        "pom.xml", "build.gradle", "build.gradle.kts", "gradle.lockfile", "go.mod", "go.sum",
+        "Cargo.toml", "Cargo.lock", "composer.json", "composer.lock", "Gemfile", "Gemfile.lock",
+        "packages.lock.json", "Directory.Packages.props",
+    )
+
+    private val PROJECT = Regex("^[A-Za-z0-9._-]{1,100}$")
+    private val SAFE_PATH = Regex("^[\\p{L}\\p{N} ._+@()-]+(/[\\p{L}\\p{N} ._+@()-]+)*$")
+
+    fun isDependencyFile(path: String): Boolean = path.split('/', '\\').last() in DEPENDENCY_FILES
+
+    /**
+     * Workspace-relative path checked before it goes into a request to the agent: no absolute
+     * path, no `..`, no backtick, quote, newline or other character that could carry an instruction.
+     */
+    fun safePath(path: String): String {
+        val relative = path.replace('\\', '/')
+        require(
+            relative.length <= 300 && SAFE_PATH.matches(relative) &&
+                relative.split('/').none { it == "." || it == ".." || it.trim() != it },
+        ) { "Unsupported file name for a review request" }
+        return relative
+    }
+
+    /**
+     * Request for the coding agent. Only the prompt name, the project setting, checked paths and
+     * line numbers go in: never the content of a file (the agent reads the files itself).
+     */
+    fun prompt(review: String, project: String, files: List<String> = emptyList(), lines: IntRange? = null): String {
+        val name = project.trim().takeIf { PROJECT.matches(it) } ?: "the name of the repository"
+        val save = "and call `save_security_report` once with project $name and the current branch."
+        if (review == CODEBASE) {
+            return "Security review of the whole repository: follow the `codebase-review` prompt of the " +
+                "Security Review MCP server (it starts with `request_project`), $save"
+        }
+        require(review == SECURITY || review == DEPENDENCIES) { "Unknown review" }
+        val checked = files.map(::safePath)
+        require(checked.isNotEmpty()) { "No file to review" }
+        require(checked.size <= MAX_FILES) { "At most $MAX_FILES files per review request" }
+        var what = checked.joinToString(", ") { "`$it`" }
+        if (lines != null && checked.size == 1) {
+            val start = maxOf(1, lines.first)
+            what = "lines $start-${maxOf(start, lines.last)} of $what"
+        }
+        return if (review == DEPENDENCIES) {
+            "Dependency review of $what: follow the `dependency-review` prompt of the Security " +
+                "Review MCP server on these files (`request_project` first), $save"
+        } else {
+            "Security review of $what: read the code, then follow the `security-review` prompt of " +
+                "the Security Review MCP server on it (`request_project` first), $save"
+        }
     }
 }

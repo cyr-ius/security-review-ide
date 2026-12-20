@@ -8,6 +8,9 @@ import {
   TransportKind,
 } from "vscode-languageclient/node";
 import {
+  DEPENDENCY_FILES,
+  MAX_REVIEW_FILES,
+  type McpReview,
   MIN_SERVER_VERSION,
   REVIEW_AGENTS,
   REVIEW_ON_COMMIT,
@@ -16,9 +19,12 @@ import {
   SEVERITIES,
   type Settings,
   type Status,
+  buildMcpReviewPrompt,
   buildReviewPrompt,
+  codebaseReviewLine,
   commitFromReflog,
   formatStatus,
+  isDependencyFile,
   isServerTooOld,
   resolveLaunch,
   validateServerUrl,
@@ -43,6 +49,8 @@ let client: LanguageClient | undefined;
 let output: vscode.LogOutputChannel;
 let statusItem: vscode.StatusBarItem;
 let restarting: Promise<void> = Promise.resolve();
+/** Projects whose due codebase review was already notified in this session. */
+const dueNotified = new Set<string>();
 
 function readSettings(): Settings {
   const cfg = vscode.workspace.getConfiguration("securityReview");
@@ -137,6 +145,7 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
   next.onNotification("secreview/status", (status: Status) => {
     const { text, tooltip, otherBranch } = formatStatus(status);
     setStatusText(text, tooltip.join("\n"), otherBranch !== undefined);
+    notifyCodebaseReview(status);
   });
   next.onRequest(
     "secreview/storeSecret",
@@ -262,7 +271,15 @@ function reviewSettings(): { mode: ReviewOnCommit; agent: ReviewAgent } {
 
 /** Hand the review of a commit to the coding agent; it never sends anything itself. */
 async function launchReview(sha: string, agent: ReviewAgent, send: boolean): Promise<void> {
-  const prompt = buildReviewPrompt(sha, readSettings().project);
+  await sendToAgent(buildReviewPrompt(sha, readSettings().project), agent, send);
+}
+
+/**
+ * Open the chat of the coding agent with a review request (submitted when `send` is set for
+ * Copilot; Claude Code only pre-fills it). The request goes to the clipboard when the agent
+ * cannot be opened.
+ */
+async function sendToAgent(prompt: string, agent: ReviewAgent, send: boolean): Promise<void> {
   try {
     if (agent === "copilot") {
       await vscode.commands.executeCommand("workbench.action.chat.open", {
@@ -282,12 +299,123 @@ async function launchReview(sha: string, agent: ReviewAgent, send: boolean): Pro
       }
     }
   } catch (error) {
-    output.warn(`Review of ${sha.slice(0, 12)}: ${String(error)}`);
+    output.warn(`Review request: ${String(error)}`);
   }
   await vscode.env.clipboard.writeText(prompt);
   void vscode.window.showWarningMessage(
     `Security Review: cannot open ${agent === "copilot" ? "the chat" : "Claude Code"}; the review prompt is in the clipboard.`,
   );
+}
+
+/** Ask the coding agent for a review prompt of the MCP server on the given files. */
+async function requestMcpReview(
+  review: McpReview,
+  files: vscode.Uri[] = [],
+  lines?: { start: number; end: number },
+): Promise<void> {
+  let prompt: string;
+  try {
+    prompt = buildMcpReviewPrompt(review, readSettings().project, {
+      files: files.map((uri) => vscode.workspace.asRelativePath(uri, false)),
+      lines,
+    });
+  } catch (error) {
+    void vscode.window.showWarningMessage(
+      `Security Review: ${error instanceof Error ? error.message : "cannot build the request"}.`,
+    );
+    return;
+  }
+  await sendToAgent(prompt, reviewSettings().agent, true);
+}
+
+/** Files of a command run from the explorer (several selected) or the editor. */
+function selectedFiles(uri?: vscode.Uri, uris?: vscode.Uri[]): vscode.Uri[] {
+  if (uris && uris.length > 0) {
+    return uris;
+  }
+  if (uri instanceof vscode.Uri) {
+    return [uri];
+  }
+  const active = vscode.window.activeTextEditor?.document.uri;
+  return active ? [active] : [];
+}
+
+async function reviewFile(uri?: vscode.Uri, uris?: vscode.Uri[]): Promise<void> {
+  const files = selectedFiles(uri, uris).filter((f) => f.scheme === "file");
+  if (files.length === 0) {
+    void vscode.window.showInformationMessage("Security Review: no file to review.");
+    return;
+  }
+  const editor = vscode.window.activeTextEditor;
+  let lines: { start: number; end: number } | undefined;
+  if (
+    files.length === 1 &&
+    editor &&
+    !editor.selection.isEmpty &&
+    editor.document.uri.toString() === files[0].toString()
+  ) {
+    lines = { start: editor.selection.start.line + 1, end: editor.selection.end.line + 1 };
+  }
+  await requestMcpReview("security-review", files, lines);
+}
+
+async function reviewDependencies(uri?: vscode.Uri, uris?: vscode.Uri[]): Promise<void> {
+  let files = (uri || uris ? selectedFiles(uri, uris) : []).filter((f) =>
+    isDependencyFile(f.path),
+  );
+  if (files.length === 0) {
+    // From the palette: the manifests and lockfiles of the workspace
+    files = await vscode.workspace.findFiles(
+      `**/{${DEPENDENCY_FILES.join(",")}}`,
+      "**/{node_modules,.venv,venv,vendor,target,dist,build,.git}/**",
+      MAX_REVIEW_FILES,
+    );
+  }
+  if (files.length === 0) {
+    void vscode.window.showInformationMessage(
+      "Security Review: no manifest or lockfile found in the workspace.",
+    );
+    return;
+  }
+  await requestMcpReview("dependency-review", files);
+}
+
+async function reviewCodebase(): Promise<void> {
+  const choice = await vscode.window.showWarningMessage(
+    "Security Review: review the whole repository with the coding agent? It scans and reads every file: it takes time and agent usage.",
+    { modal: true },
+    "Review",
+  );
+  if (choice === "Review") {
+    await requestMcpReview("codebase-review");
+  }
+}
+
+/** Menu of the status bar item: refresh and the reviews the agent can run. */
+async function showMenu(): Promise<void> {
+  const items: (vscode.QuickPickItem & { command: string })[] = [
+    { label: "$(refresh) Refresh findings", command: "securityReview.refresh" },
+    { label: "$(file-code) Security review of the current file", command: "securityReview.reviewFile" },
+    { label: "$(package) Dependency review", command: "securityReview.reviewDependencies" },
+    { label: "$(search) Review the whole codebase", command: "securityReview.reviewCodebase" },
+  ];
+  const picked = await vscode.window.showQuickPick(items, { title: "Security Review" });
+  if (picked) {
+    await vscode.commands.executeCommand(picked.command);
+  }
+}
+
+/** Once per project and session: say that a review of the whole repository is due. */
+function notifyCodebaseReview(status: Status): void {
+  const line = codebaseReviewLine(status);
+  const key = status.project ?? "";
+  if (!line || dueNotified.has(key)) {
+    return;
+  }
+  dueNotified.add(key);
+  void vscode.window
+    .showInformationMessage(`Security Review: ${line}.`, "Review the whole codebase")
+    .then((choice) => (choice ? reviewCodebase() : undefined));
 }
 
 /** Watch the reflog of each repository and offer (or start) an agent review after a commit. */
@@ -333,7 +461,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   output = vscode.window.createOutputChannel("Security Review", { log: true });
   statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 0);
   statusItem.name = "Security Review";
-  statusItem.command = "securityReview.refresh";
+  statusItem.command = "securityReview.menu";
   context.subscriptions.push(output, statusItem);
 
   const register = (id: string, fn: (...args: any[]) => unknown) =>
@@ -365,6 +493,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }
     return runServerCommand("secreview.scanFile", uri.toString());
   });
+  register("securityReview.reviewFile", reviewFile);
+  register("securityReview.reviewDependencies", reviewDependencies);
+  register("securityReview.reviewCodebase", reviewCodebase);
+  register("securityReview.menu", showMenu);
   register("securityReview.signIn", () => runServerCommand("secreview.signIn"));
   register("securityReview.signOut", () => runServerCommand("secreview.signOut"));
 

@@ -91,6 +91,9 @@ object StatusParser {
         fun int(o: JsonObject, k: String) = o.get(k)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt
         fun bool(o: JsonObject, k: String) = o.get(k)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean
         val gate = json.get("gate")?.takeIf { it.isJsonObject }?.asJsonObject
+        val review = json.get("codebaseReview")?.takeIf { it.isJsonObject }?.asJsonObject
+        val reasons = review?.get("reasons")?.takeIf { it.isJsonArray }?.asJsonArray
+            ?.mapNotNull { r -> r.takeIf { it.isJsonPrimitive }?.asString } ?: emptyList()
         return SecreviewStatus(
             project = str(json, "project"),
             branch = str(json, "branch"),
@@ -101,6 +104,9 @@ object StatusParser {
             gateBlocking = gate?.let { int(it, "blocking") },
             authenticated = bool(json, "authenticated"),
             error = str(json, "error"),
+            codebaseReviewDue = review?.let { bool(it, "due") },
+            codebaseReviewReasons = reasons,
+            codebaseReviewLastAt = review?.let { str(it, "lastReviewAt") },
         )
     }
 }

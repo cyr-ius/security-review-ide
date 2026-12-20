@@ -67,8 +67,50 @@
       {
         "command": "securityReview.signOut",
         "title": "Security Review: Sign out"
+      },
+      {
+        "command": "securityReview.reviewFile",
+        "title": "Security Review: Security review of the file (agent)"
+      },
+      {
+        "command": "securityReview.reviewDependencies",
+        "title": "Security Review: Dependency review (agent)"
+      },
+      {
+        "command": "securityReview.reviewCodebase",
+        "title": "Security Review: Review the whole codebase (agent)"
+      },
+      {
+        "command": "securityReview.menu",
+        "title": "Security Review: Menu"
       }
     ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "securityReview.reviewFile",
+          "when": "resourceScheme == file",
+          "group": "securityReview@1"
+        },
+        {
+          "command": "securityReview.reviewDependencies",
+          "when": "resourceScheme == file && resourceFilename =~ /^(package\\.json|package-lock\\.json|npm-shrinkwrap\\.json|yarn\\.lock|pnpm-lock\\.yaml|pyproject\\.toml|uv\\.lock|poetry\\.lock|Pipfile|Pipfile\\.lock|requirements\\.txt|pom\\.xml|build\\.gradle|build\\.gradle\\.kts|gradle\\.lockfile|go\\.mod|go\\.sum|Cargo\\.toml|Cargo\\.lock|composer\\.json|composer\\.lock|Gemfile|Gemfile\\.lock|packages\\.lock\\.json|Directory\\.Packages\\.props)$/",
+          "group": "securityReview@2"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "securityReview.reviewFile",
+          "when": "resourceScheme == file && !explorerResourceIsFolder",
+          "group": "securityReview@1"
+        },
+        {
+          "command": "securityReview.reviewDependencies",
+          "when": "resourceScheme == file && resourceFilename =~ /^(package\\.json|package-lock\\.json|npm-shrinkwrap\\.json|yarn\\.lock|pnpm-lock\\.yaml|pyproject\\.toml|uv\\.lock|poetry\\.lock|Pipfile|Pipfile\\.lock|requirements\\.txt|pom\\.xml|build\\.gradle|build\\.gradle\\.kts|gradle\\.lockfile|go\\.mod|go\\.sum|Cargo\\.toml|Cargo\\.lock|composer\\.json|composer\\.lock|Gemfile|Gemfile\\.lock|packages\\.lock\\.json|Directory\\.Packages\\.props)$/",
+          "group": "securityReview@2"
+        }
+      ]
+    },
     "configuration": {
       "title": "Security Review",
       "properties": {

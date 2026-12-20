@@ -114,6 +114,28 @@ export interface Status {
   gate?: { passed: boolean; failOn?: string; blocking?: number } | null;
   authenticated?: boolean;
   error?: string | null;
+  /** Review of the whole repository asked on the project (absent: server without it). */
+  codebaseReview?: {
+    due?: boolean;
+    reasons?: string[];
+    lastReviewAt?: string | null;
+  } | null;
+}
+
+/** Tooltip line of a due codebase review, undefined when none is due. */
+export function codebaseReviewLine(status: Status): string | undefined {
+  const review = status.codebaseReview;
+  if (!review?.due) {
+    return undefined;
+  }
+  const reasons = (review.reasons ?? [])
+    .map((r) => (r === "requested" ? "asked by a person" : r === "interval" ? "periodic" : ""))
+    .filter(Boolean);
+  const last = review.lastReviewAt ? review.lastReviewAt.slice(0, 10) : "never";
+  return (
+    `Full codebase review due${reasons.length ? ` (${reasons.join(", ")})` : ""}, ` +
+    `last one: ${last}`
+  );
 }
 
 /** Branch whose findings are shown when it is not the current one (fallback), else undefined. */
@@ -140,8 +162,14 @@ export function formatStatus(status: Status): {
   }
   const otherBranch = otherShownBranch(status);
   const from = otherBranch ? ` $(git-branch) ${otherBranch}` : "";
-  const text = `$(shield) secreview: ${count}${gate}${from}${status.error ? " $(warning)" : ""}`;
+  const due = codebaseReviewLine(status);
+  const text =
+    `$(shield) secreview: ${count}${gate}${from}${due ? " $(search) review due" : ""}` +
+    `${status.error ? " $(warning)" : ""}`;
   const tooltip = [`Project: ${status.project ?? "?"}`, `Branch: ${status.branch ?? "?"}`];
+  if (due) {
+    tooltip.push(`${due}: click, then "Review the whole codebase"`);
+  }
   if (otherBranch) {
     tooltip.push(
       `No report for branch ${status.branch ?? "HEAD"}: findings shown from branch ${otherBranch}.`,
@@ -207,5 +235,121 @@ export function buildReviewPrompt(sha: string, project: string): string {
     "the `security-review` prompt of the Security Review MCP server on it (`request_project`, " +
     "`scan_code` on each changed file, `get_review_checklist`), and call `save_security_report` " +
     `once with project ${name}, the current branch and commit ${sha}.`
+  );
+}
+
+/** Reviews of the Security Review MCP server that the editor can hand to the coding agent. */
+export const MCP_REVIEWS = ["security-review", "dependency-review", "codebase-review"] as const;
+export type McpReview = (typeof MCP_REVIEWS)[number];
+
+/** Manifests and lockfiles offered to the `dependency-review` prompt (file names). */
+export const DEPENDENCY_FILES = [
+  "package.json",
+  "package-lock.json",
+  "npm-shrinkwrap.json",
+  "yarn.lock",
+  "pnpm-lock.yaml",
+  "pyproject.toml",
+  "uv.lock",
+  "poetry.lock",
+  "Pipfile",
+  "Pipfile.lock",
+  "requirements.txt",
+  "pom.xml",
+  "build.gradle",
+  "build.gradle.kts",
+  "gradle.lockfile",
+  "go.mod",
+  "go.sum",
+  "Cargo.toml",
+  "Cargo.lock",
+  "composer.json",
+  "composer.lock",
+  "Gemfile",
+  "Gemfile.lock",
+  "packages.lock.json",
+  "Directory.Packages.props",
+] as const;
+
+/** Most files named in one review request. */
+export const MAX_REVIEW_FILES = 20;
+
+// Workspace-relative path: letters, digits, space and . _ - + @ ( ) separated by "/".
+const SAFE_PATH = /^[\p{L}\p{N} ._+@()-]+(\/[\p{L}\p{N} ._+@()-]+)*$/u;
+
+/** Whether a file name is a manifest or a lockfile of `DEPENDENCY_FILES`. */
+export function isDependencyFile(path: string): boolean {
+  const name = path.split(/[\\/]/).at(-1) ?? "";
+  return (DEPENDENCY_FILES as readonly string[]).includes(name);
+}
+
+/**
+ * Workspace-relative path checked before it goes into a request to the agent: no absolute
+ * path, no `..`, no backtick, quote, newline or other character that could carry an
+ * instruction. Throws an Error otherwise.
+ */
+export function safeReviewPath(path: string): string {
+  const relative = path.replace(/\\/g, "/");
+  if (
+    relative.length > 300 ||
+    !SAFE_PATH.test(relative) ||
+    relative.split("/").some((part) => part === "." || part === ".." || part.trim() !== part)
+  ) {
+    throw new Error("Unsupported file name for a review request");
+  }
+  return relative;
+}
+
+export interface ReviewTarget {
+  /** Workspace-relative paths (none for `codebase-review`). */
+  files?: string[];
+  /** 1-based lines of a selection in the single file. */
+  lines?: { start: number; end: number };
+}
+
+/**
+ * Request sent to the coding agent to run a review prompt of the Security Review MCP server.
+ * Only the prompt name, the project setting, checked paths and line numbers go in: never the
+ * content of a file, which could carry instructions for the agent (it reads the files itself).
+ */
+export function buildMcpReviewPrompt(
+  review: McpReview,
+  project: string,
+  target: ReviewTarget = {},
+): string {
+  const name = /^[A-Za-z0-9._-]{1,100}$/.test(project.trim())
+    ? project.trim()
+    : "the name of the repository";
+  const save =
+    `and call \`save_security_report\` once with project ${name} and the current branch.`;
+  if (review === "codebase-review") {
+    return (
+      "Security review of the whole repository: follow the `codebase-review` prompt of the " +
+      `Security Review MCP server (it starts with \`request_project\`), ${save}`
+    );
+  }
+  const files = (target.files ?? []).map(safeReviewPath);
+  if (files.length === 0) {
+    throw new Error("No file to review");
+  }
+  if (files.length > MAX_REVIEW_FILES) {
+    throw new Error(`At most ${MAX_REVIEW_FILES} files per review request`);
+  }
+  let what = files.map((file) => `\`${file}\``).join(", ");
+  const lines = target.lines;
+  if (lines && files.length === 1) {
+    const start = Math.max(1, Math.trunc(lines.start));
+    const end = Math.max(start, Math.trunc(lines.end));
+    what = `lines ${start}-${end} of ${what}`;
+  }
+  if (review === "dependency-review") {
+    return (
+      `Dependency review of ${what}: follow the \`dependency-review\` prompt of the Security ` +
+      `Review MCP server on these files (\`request_project\` first), ${save}`
+    );
+  }
+  return (
+    `Security review of ${what}: read the code, then follow the \`security-review\` prompt of ` +
+    `the Security Review MCP server on it (\`request_project\` first), ${save}`
   );
 }

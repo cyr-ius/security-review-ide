@@ -1,5 +1,6 @@
 package io.github.cyrius.securityreview
 
+import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.components.Service
@@ -20,9 +21,22 @@ class SecreviewStatusService(private val project: Project) {
     var status: SecreviewStatus? = null
         private set
 
+    /** Projects whose due codebase review was already notified in this session. */
+    private val dueNotified = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     fun update(value: SecreviewStatus?) {
         status = value
         WindowManager.getInstance().getStatusBar(project)?.updateWidget(WIDGET_ID)
+        val line = value?.codebaseReviewLine() ?: return
+        if (!dueNotified.add(value.project ?: "")) return
+        NotificationGroupManager.getInstance().getNotificationGroup("Security Review")
+            .createNotification("Security Review: $line.", NotificationType.INFORMATION)
+            .addAction(
+                NotificationAction.createSimpleExpiring("Review the whole codebase") {
+                    ReviewCodebaseAction.confirmAndRequest(project)
+                },
+            )
+            .notify(project)
     }
 
     companion object {

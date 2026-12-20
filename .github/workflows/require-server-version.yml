@@ -1,9 +1,7 @@
 name: Require server version
 
 # Raises MIN_SERVER_VERSION in both extensions to a version of security-review-ci already on
-# PyPI, then opens the pull request. Run it by hand once the main repository has released the
-# server change the extensions need. Release Please then computes the extension versions from
-# the "feat:" commit, as for any other change.
+# PyPI, then opens or reuses the corresponding pull request.
 on:
   workflow_dispatch:
     inputs:
@@ -24,36 +22,85 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-      # A pull request opened with the workflow token triggers no workflow: dispatch the CI
       actions: write
     env:
-      # The input goes through the environment, never into the script text
       VERSION: ${{ inputs.version }}
       BRANCH: server-version/${{ inputs.version }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
-      # Validates X.Y.Z, refuses a version not newer than the current one or not on PyPI
-      - name: Raise the minimum version
+      - name: Validate and prepare the version change
         run: scripts/check-server-version.sh --set "$VERSION"
 
-      - name: Push the branch
+      - name: Push or safely reuse the branch
+        shell: bash
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$BRANCH"
-          git commit -am "feat: require security-review-ci ${VERSION}" \
-            -m "Both extensions now refuse an older LSP server and offer the update."
-          git push origin "$BRANCH"
 
-      - name: Open the pull request
+          files=(
+            vscode/src/core.ts
+            intellij/src/main/kotlin/io/github/cyrius/securityreview/Logic.kt
+          )
+
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            git fetch origin "$BRANCH"
+            remote_ref="refs/remotes/origin/$BRANCH"
+
+            # Never replace an existing branch containing different changes. Reuse it only
+            # when its version files already match the change generated from the current main.
+            if ! git diff --quiet "$remote_ref" -- "${files[@]}"; then
+              echo "::error::Branch $BRANCH already exists with different version changes; refusing to overwrite it."
+              exit 1
+            fi
+
+            git switch --detach "$remote_ref"
+            echo "Reusing existing branch $BRANCH without modifying its commits."
+          else
+            git switch -c "$BRANCH"
+            git add "${files[@]}"
+            git commit -m "feat: require security-review-ci $VERSION" \
+              -m "Both extensions now refuse an older LSP server and offer the update."
+            git push origin "HEAD:refs/heads/$BRANCH"
+          fi
+
+      - name: Open or reuse the pull request
+        id: pr
         run: |
-          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
-            --title "feat: require security-review-ci ${VERSION}" \
-            --body "Raises \`MIN_SERVER_VERSION\` of both extensions to [security-review-ci ${VERSION}](https://pypi.org/project/security-review-ci/${VERSION}/).
+          url=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json url --jq '.[0].url // empty')
+          if [ -z "$url" ]; then
+            url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+              --title "feat: require security-review-ci $VERSION" \
+              --body "Raises `MIN_SERVER_VERSION` of both extensions to [security-review-ci $VERSION](https://pypi.org/project/security-review-ci/$VERSION/).")
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Pull request: $url"
 
-          Before merging: adapt the extensions to the server change in this branch if needed, and update the compatibility notes of the user documentation (\`docs/getting-started/ide\` in cyr-ius/security-review)."
+      - name: Run and wait for CI
+        run: |
+          set -euo pipefail
+          started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
 
-      - name: Run the CI on the branch
-        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+          run_id=""
+          for attempt in $(seq 1 60); do
+            run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml \
+              --branch "$BRANCH" --event workflow_dispatch --limit 5 \
+              --json databaseId,createdAt --jq \
+              "[.[] | select(.createdAt >= \"$started_at\")] | .[0].databaseId // empty")
+            if [ -n "$run_id" ]; then
+              break
+            fi
+            sleep 5
+          done
+
+          if [ -z "$run_id" ]; then
+            echo "::error::CI run was dispatched but could not be found."
+            exit 1
+          fi
+
+          gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --exit-status

@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-intellij-v0.4.0...security-review-intellij-v0.5.0) (2026-12-20)
+
+
+### Features
+
+* describe fallbackBranch as opt-in (empty: no fallback) ([abda404](https://github.com/cyr-ius/security-review-ide/commit/abda40487f31dbdbb8d63bf0eac165eac392a78f))
+* explain the findings and fix them with the coding agent ([81bdb8e](https://github.com/cyr-ius/security-review-ide/commit/81bdb8eb71b4881d78af919c40462ce8a3192207))
+* fallback branch, reviews on demand, findings view, explanation and fix by the agent ([d26a1cc](https://github.com/cyr-ius/security-review-ide/commit/d26a1cc753a635b0daaa8f6317242af6b431d1f7))
+* hand the reviews of the MCP server to the coding agent ([6d3e131](https://github.com/cyr-ius/security-review-ide/commit/6d3e131c9c1e3dcb862ffee93a67521f691ca53a))
+* name the branch of the findings when it is not the current one ([9dfaecd](https://github.com/cyr-ius/security-review-ide/commit/9dfaecd916ded6dd61672dfa443964d244a44212))
+* require security-review-ci 14.5.0 ([0955a23](https://github.com/cyr-ius/security-review-ide/commit/0955a23861bc594be77156bbac853b4787e58b74))
+* require security-review-ci 14.5.0 ([b7e8439](https://github.com/cyr-ius/security-review-ide/commit/b7e84399bc1929a8c26206dffb360b7adaff8608))
+* summary of the findings and Security Review view ([081ff3f](https://github.com/cyr-ius/security-review-ide/commit/081ff3f4369ad0a66e0897f1536ef2d05a0bd69a))
+
 ## [0.4.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-intellij-v0.3.0...security-review-intellij-v0.4.0) (2026-12-19)
 
 

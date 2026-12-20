@@ -57,6 +57,10 @@
                 <add-to-group group-id="EditorPopupMenu" anchor="last"/>
                 <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
             </action>
+            <action id="SecurityReview.FixFinding" class="io.github.cyrius.securityreview.FixFindingAction" icon="AllIcons.Actions.IntentionBulb"
+                    text="Fix Finding with the Agent" description="Copy the request to explain and fix the finding for your coding agent">
+                <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+            </action>
             <action id="SecurityReview.ReviewCodebase" class="io.github.cyrius.securityreview.ReviewCodebaseAction"
                     text="Review the Whole Codebase (Agent)" description="Copy the request of a review of the whole repository for your coding agent"/>
             <separator/>

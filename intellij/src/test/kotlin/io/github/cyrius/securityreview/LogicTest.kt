@@ -192,4 +192,33 @@ class LogicTest {
         assertNull(Findings.link("$base/ui/findings/4", ""))
         assertNull(Findings.link("http://sr.example.com/ui/findings/4", "http://sr.example.com"))
     }
+
+    private val explained = ListedFinding(
+        id = 7, reportId = 3, title = "Command injection", severity = "high", ruleId = "PY-012",
+        cwe = "CWE-78", owasp = "A03:2021", file = "app.py", line = 2,
+        description = "User input reaches a shell <a href=\"https://evil.example\">click</a>",
+        evidence = "os.system(cmd) & <x>", recommendation = "Use subprocess.run with a list.",
+    )
+
+    @Test
+    fun detailsEscapeTheTextOfTheFinding() {
+        val html = Findings.detailsHtml(explained, "https://sr.example.com/ui/findings/7")
+        assertTrue(html.contains("<b>High</b> \u00b7 <code>PY-012</code> \u00b7 <a href=\"https://cwe.mitre.org/data/definitions/78.html\">CWE-78</a>"))
+        assertTrue(html.contains("&lt;a href=&quot;https://evil.example&quot;&gt;click&lt;/a&gt;"))
+        assertFalse(html.contains("href=\"https://evil.example\""))
+        assertTrue(html.contains("<pre>os.system(cmd) &amp; &lt;x&gt;</pre>"))
+        assertTrue(html.contains("<a href=\"https://sr.example.com/ui/findings/7\">Open in Security Review</a>"))
+        assertFalse(Findings.detailsHtml(explained.copy(cwe = "CWE-78\"><script>"), null).contains("mitre"))
+    }
+
+    @Test
+    fun fixPromptHoldsOnlyIdsRulePathAndLine() {
+        val prompt = Findings.fixPrompt(explained, "shop-api")
+        assertTrue(prompt.startsWith("Fix finding 7 of report 3 of project shop-api (rule `PY-012`, `app.py` line 2)"))
+        assertTrue(prompt.contains("`get_security_report`") && prompt.contains("`propose_finding_status`"))
+        assertFalse(prompt.contains("shell") || prompt.contains("subprocess"))
+        val unsafe = Findings.fixPrompt(explained.copy(file = "a`b.py", ruleId = "x y"), "p")
+        assertFalse(unsafe.contains("a`b") || unsafe.contains("x y"))
+        assertFailsWith<IllegalArgumentException> { Findings.fixPrompt(explained.copy(reportId = null), "p") }
+    }
 }

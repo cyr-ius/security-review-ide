@@ -89,6 +89,16 @@
       {
         "command": "securityReview.openListedFinding",
         "title": "Security Review: Open finding"
+      },
+      {
+        "command": "securityReview.showFindingDetails",
+        "title": "Security Review: Show details",
+        "icon": "$(info)"
+      },
+      {
+        "command": "securityReview.fixFinding",
+        "title": "Security Review: Fix with the agent",
+        "icon": "$(sparkle)"
       }
     ],
     "menus": {
@@ -132,6 +142,36 @@
         {
           "command": "securityReview.openListedFinding",
           "when": "false"
+        },
+        {
+          "command": "securityReview.showFindingDetails",
+          "when": "false"
+        },
+        {
+          "command": "securityReview.fixFinding",
+          "when": "false"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "securityReview.showFindingDetails",
+          "when": "view == securityReview.findings && viewItem == finding",
+          "group": "inline@1"
+        },
+        {
+          "command": "securityReview.fixFinding",
+          "when": "view == securityReview.findings && viewItem == finding",
+          "group": "inline@2"
+        },
+        {
+          "command": "securityReview.showFindingDetails",
+          "when": "view == securityReview.findings && viewItem == finding",
+          "group": "securityReview@1"
+        },
+        {
+          "command": "securityReview.fixFinding",
+          "when": "view == securityReview.findings && viewItem == finding",
+          "group": "securityReview@2"
         }
       ]
     },

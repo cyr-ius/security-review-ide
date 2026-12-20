@@ -146,6 +146,12 @@ object StatusParser {
                 line = int(o, "line"),
                 uri = str(o, "uri"),
                 url = str(o, "url"),
+                description = str(o, "description"),
+                evidence = str(o, "evidence"),
+                recommendation = str(o, "recommendation"),
+                cwe = str(o, "cwe"),
+                owasp = str(o, "owasp"),
+                reportId = int(o, "reportId"),
             )
         }
     }

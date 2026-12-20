@@ -21,12 +21,14 @@ import {
   SEVERITIES,
   type Settings,
   type Status,
+  buildFixPrompt,
   buildMcpReviewPrompt,
   buildReviewPrompt,
   codebaseReviewLine,
   commitFromReflog,
   findingLink,
   findingLocation,
+  findingMarkdown,
   formatStatus,
   groupFindings,
   isDependencyFile,
@@ -444,9 +446,11 @@ class FindingsProvider implements vscode.TreeDataProvider<ViewNode> {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChangeTreeData = this.changed.event;
   private groups: GroupNode[] = [];
+  findings: ListedFinding[] = [];
   branch = "";
 
   update(findings: ListedFinding[], branch: string): void {
+    this.findings = findings;
     this.groups = groupFindings(findings);
     this.branch = branch;
     this.changed.fire();
@@ -494,9 +498,14 @@ class FindingsProvider implements vscode.TreeDataProvider<ViewNode> {
     const finding = element.finding;
     const item = new vscode.TreeItem(finding.title || finding.ruleId || "Finding");
     item.description = findingLocation(finding);
-    item.tooltip = [finding.title, finding.ruleId, findingLocation(finding)]
-      .filter(Boolean)
-      .join("\n");
+    // Text of the finding escaped; no command link, no HTML
+    const tooltip = new vscode.MarkdownString(
+      findingMarkdown(finding, findingLink(finding.url, readSettings().controllerUrl)),
+    );
+    tooltip.isTrusted = false;
+    tooltip.supportHtml = false;
+    item.tooltip = tooltip;
+    item.contextValue = "finding";
     item.iconPath = new vscode.ThemeIcon(SEVERITY_ICONS[finding.severity ?? ""] ?? "circle-outline");
     item.command = {
       command: "securityReview.openListedFinding",
@@ -547,6 +556,79 @@ async function openListedFinding(finding?: ListedFinding): Promise<void> {
     void vscode.window.showInformationMessage(
       "Security Review: this finding has no local file nor page to open.",
     );
+  }
+}
+
+/** The finding of a command run from the view (a node) or from a quick fix (a finding). */
+function findingOf(arg?: ViewNode | ListedFinding): ListedFinding | undefined {
+  if (arg && "kind" in arg) {
+    return arg.kind === "finding" ? arg.finding : undefined;
+  }
+  return arg;
+}
+
+/** Show the explanation of a finding in a Markdown preview (useful without a local file). */
+async function showFindingDetails(arg?: ViewNode | ListedFinding): Promise<void> {
+  const finding = findingOf(arg);
+  if (!finding) {
+    return;
+  }
+  const content = findingMarkdown(finding, findingLink(finding.url, readSettings().controllerUrl));
+  const document = await vscode.workspace.openTextDocument({ language: "markdown", content });
+  await vscode.commands.executeCommand("markdown.showPreview", document.uri);
+}
+
+/** Hand a finding to the coding agent, which explains it and proposes a fix. */
+async function fixFinding(arg?: ViewNode | ListedFinding): Promise<void> {
+  const finding = findingOf(arg);
+  if (!finding) {
+    return;
+  }
+  let prompt: string;
+  try {
+    prompt = buildFixPrompt(finding, readSettings().project);
+  } catch (error) {
+    void vscode.window.showWarningMessage(
+      `Security Review: ${error instanceof Error ? error.message : "cannot build the request"}.`,
+    );
+    return;
+  }
+  await sendToAgent(prompt, reviewSettings().agent, true);
+}
+
+/** "Fix with the agent" on the diagnostics of the stored findings (matched in the view list). */
+class FixProvider implements vscode.CodeActionProvider {
+  provideCodeActions(
+    document: vscode.TextDocument,
+    _range: vscode.Range,
+    context: vscode.CodeActionContext,
+  ): vscode.CodeAction[] {
+    const actions: vscode.CodeAction[] = [];
+    for (const diagnostic of context.diagnostics) {
+      if (diagnostic.source !== "secreview" && diagnostic.source !== "secreview (dependency)") {
+        continue;
+      }
+      const code = typeof diagnostic.code === "object" ? diagnostic.code.value : diagnostic.code;
+      const finding = findingsView.findings.find(
+        (f) =>
+          f.uri &&
+          f.line === diagnostic.range.start.line + 1 &&
+          (f.ruleId ?? "") === String(code ?? "") &&
+          vscode.Uri.parse(f.uri).fsPath === document.uri.fsPath,
+      );
+      if (!finding) {
+        continue;
+      }
+      const action = new vscode.CodeAction("Fix with the agent", vscode.CodeActionKind.QuickFix);
+      action.diagnostics = [diagnostic];
+      action.command = {
+        command: "securityReview.fixFinding",
+        title: "Fix with the agent",
+        arguments: [finding],
+      };
+      actions.push(action);
+    }
+    return actions;
   }
 }
 
@@ -630,6 +712,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   register("securityReview.reviewCodebase", reviewCodebase);
   register("securityReview.menu", showMenu);
   register("securityReview.openListedFinding", openListedFinding);
+  register("securityReview.showFindingDetails", showFindingDetails);
+  register("securityReview.fixFinding", fixFinding);
+  context.subscriptions.push(
+    vscode.languages.registerCodeActionsProvider({ scheme: "file" }, new FixProvider(), {
+      providedCodeActionKinds: [vscode.CodeActionKind.QuickFix],
+    }),
+  );
   findingsView = new FindingsProvider();
   findingsTree = vscode.window.createTreeView("securityReview.findings", {
     treeDataProvider: findingsView,

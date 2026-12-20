@@ -381,6 +381,12 @@ export interface ListedFinding {
   line?: number | null;
   uri?: string | null;
   url?: string | null;
+  description?: string | null;
+  evidence?: string | null;
+  recommendation?: string | null;
+  cwe?: string | null;
+  owasp?: string | null;
+  reportId?: number | null;
 }
 
 /** Total and `2 high, 6 medium` (worst first, zeros left out) of a group of the summary. */
@@ -459,4 +465,89 @@ export function findingLink(url: string | null | undefined, controllerUrl: strin
     return undefined;
   }
   return url.startsWith(`${base}/ui/`) ? url : undefined;
+}
+
+/** Text shown as is in Markdown: special characters escaped, so no link, image nor HTML. */
+export function escapeMarkdown(text: string): string {
+  return text.replace(/([\\`*_{}[\]()#+\-.!|<>~])/g, "\\$1");
+}
+
+function codeBlock(text: string): string {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(Math.max(3, longest + 1));
+  return `${fence}\n${text}\n${fence}`;
+}
+
+/**
+ * Explanation of a finding in Markdown: severity, rule, CWE (link to MITRE), OWASP, why it
+ * matters, the excerpt, how to fix it. Its text is escaped; the only links are the CWE one
+ * (checked) and the page of the finding when `link` is given (checked by `findingLink`).
+ */
+export function findingMarkdown(finding: ListedFinding, link?: string): string {
+  const severity = finding.severity ?? "medium";
+  const head = [`**${severity[0].toUpperCase()}${severity.slice(1)}**`];
+  if (finding.ruleId) {
+    head.push(`\`${finding.ruleId.replace(/`/g, "")}\``);
+  }
+  if (finding.cwe && /^CWE-\d{1,6}$/.test(finding.cwe)) {
+    head.push(`[${finding.cwe}](https://cwe.mitre.org/data/definitions/${finding.cwe.slice(4)}.html)`);
+  }
+  if (finding.owasp) {
+    head.push(escapeMarkdown(finding.owasp));
+  }
+  const parts = [head.join(" \u00b7 "), `### ${escapeMarkdown(finding.title || finding.ruleId || "Finding")}`];
+  const where = findingLocation(finding);
+  if (where) {
+    parts.push(escapeMarkdown(where));
+  }
+  if (finding.description) {
+    parts.push(`**Why it matters**: ${escapeMarkdown(finding.description)}`);
+  }
+  if (finding.evidence) {
+    parts.push(`**Excerpt**\n\n${codeBlock(finding.evidence)}`);
+  }
+  if (finding.recommendation) {
+    parts.push(`**How to fix**: ${escapeMarkdown(finding.recommendation)}`);
+  }
+  if (link) {
+    parts.push(`[Open in Security Review](${link})`);
+  }
+  return parts.join("\n\n");
+}
+
+const RULE = /^[A-Za-z0-9._:-]{1,60}$/;
+
+/**
+ * Request sent to the coding agent to explain and fix a finding. Only checked ids, the rule,
+ * a checked path and the line go in: never the text of the finding (description, excerpt...),
+ * which could carry instructions for the agent; the agent reads it with the MCP server.
+ */
+export function buildFixPrompt(finding: ListedFinding, project: string): string {
+  const id = finding.id;
+  const report = finding.reportId;
+  if (!Number.isInteger(id) || !Number.isInteger(report) || (id as number) <= 0 || (report as number) <= 0) {
+    throw new Error("This finding has no id to hand to the agent");
+  }
+  const name = /^[A-Za-z0-9._-]{1,100}$/.test(project.trim())
+    ? project.trim()
+    : "the name of the repository";
+  const where: string[] = [];
+  if (finding.ruleId && RULE.test(finding.ruleId)) {
+    where.push(`rule \`${finding.ruleId}\``);
+  }
+  if (finding.file) {
+    try {
+      const line = Number.isInteger(finding.line) && (finding.line as number) > 0 ? ` line ${finding.line}` : "";
+      where.push(`\`${safeReviewPath(finding.file)}\`${line}`);
+    } catch {
+      // unsafe path: the agent finds the file in the report
+    }
+  }
+  return (
+    `Fix finding ${id} of report ${report} of project ${name}` +
+    `${where.length ? ` (${where.join(", ")})` : ""}: read it with \`get_security_report\` of the ` +
+    `Security Review MCP server (report ${report}), read the code, explain the issue to me, then ` +
+    "propose a minimal fix of the code. Do not change the status of the finding; once the fix is " +
+    "in, you may propose `fixed` with `propose_finding_status`."
+  );
 }

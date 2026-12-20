@@ -1,5 +1,8 @@
 import * as assert from "node:assert/strict";
 import {
+  buildFixPrompt,
+  escapeMarkdown,
+  findingMarkdown,
   describeCounts,
   findingLink,
   findingLocation,
@@ -263,5 +266,44 @@ describe("summary of the findings", () => {
     assert.equal(findingLink(`${base}/api/v1/x`, base), undefined);
     assert.equal(findingLink(`${base}/ui/findings/4`, ""), undefined);
     assert.equal(findingLink(null, base), undefined);
+  });
+});
+
+describe("explanation and fix of a finding", () => {
+  const finding = {
+    id: 7,
+    reportId: 3,
+    title: "Command injection",
+    severity: "high",
+    ruleId: "PY-012",
+    cwe: "CWE-78",
+    owasp: "A03:2021",
+    file: "app.py",
+    line: 2,
+    description: "User input reaches a shell [click](https://evil.example) <b>now</b>",
+    evidence: "os.system(cmd)  # ``` fence",
+    recommendation: "Use subprocess.run with a list.",
+  };
+
+  it("escapes the text of the finding in its Markdown card", () => {
+    const card = findingMarkdown(finding, "https://sr.example.com/ui/findings/7");
+    assert.ok(card.startsWith("**High** \u00b7 `PY-012` \u00b7 [CWE-78](https://cwe.mitre.org/data/definitions/78.html)"));
+    assert.ok(card.includes("\\[click\\]\\(https://evil\\.example\\)"));
+    assert.ok(!card.includes("<b>"));
+    assert.ok(card.includes("````\nos.system(cmd)  # ``` fence\n````"));
+    assert.ok(card.includes("**How to fix**: Use subprocess\\.run with a list\\."));
+    assert.ok(card.endsWith("[Open in Security Review](https://sr.example.com/ui/findings/7)"));
+    assert.ok(!findingMarkdown({ ...finding, cwe: "CWE-78](x)" }).includes("mitre"));
+    assert.equal(escapeMarkdown("a_b"), "a\\_b");
+  });
+
+  it("hands only ids, rule, path and line to the agent", () => {
+    const prompt = buildFixPrompt(finding, "shop-api");
+    assert.ok(prompt.startsWith("Fix finding 7 of report 3 of project shop-api (rule `PY-012`, `app.py` line 2)"));
+    assert.ok(prompt.includes("`get_security_report`") && prompt.includes("`propose_finding_status`"));
+    assert.ok(!prompt.includes("shell") && !prompt.includes("subprocess"));
+    const unsafe = buildFixPrompt({ ...finding, file: "a`b.py", ruleId: "x y" }, "p");
+    assert.ok(!unsafe.includes("a`b") && !unsafe.includes("x y"));
+    assert.throws(() => buildFixPrompt({ ...finding, reportId: null }, "p"), /no id/);
   });
 });

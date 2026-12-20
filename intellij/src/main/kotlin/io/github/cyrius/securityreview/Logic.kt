@@ -316,6 +316,12 @@ data class ListedFinding(
     val line: Int? = null,
     val uri: String? = null,
     val url: String? = null,
+    val description: String? = null,
+    val evidence: String? = null,
+    val recommendation: String? = null,
+    val cwe: String? = null,
+    val owasp: String? = null,
+    val reportId: Int? = null,
 ) {
     /** `app/db.py:42`, or the rule when the finding has no file. */
     fun location(): String = file?.let { f -> line?.let { "$f:$it" } ?: f } ?: ruleId
@@ -344,6 +350,62 @@ object Findings {
             }.filter { it.second.isNotEmpty() }
             label to bySeverity
         }
+
+    private val CWE = Regex("^CWE-(\\d{1,6})$")
+    private val RULE = Regex("^[A-Za-z0-9._:-]{1,60}$")
+    private val PROJECT = Regex("^[A-Za-z0-9._-]{1,100}$")
+
+    /** Text shown as is in HTML. */
+    fun escapeHtml(text: String): String = text
+        .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        .replace("\"", "&quot;").replace("'", "&#39;")
+
+    /**
+     * Explanation of a finding for the details panel: severity, rule, CWE (link to MITRE), OWASP,
+     * why it matters, the excerpt and how to fix it. Its text is escaped; the only links are the
+     * CWE one (checked) and [link], the page of the finding checked by [Findings.link].
+     */
+    fun detailsHtml(f: ListedFinding, link: String?): String = buildString {
+        append("<html><body>")
+        val head = mutableListOf("<b>${escapeHtml(f.severity.replaceFirstChar { it.uppercase() })}</b>")
+        if (f.ruleId.isNotBlank()) head.add("<code>${escapeHtml(f.ruleId)}</code>")
+        f.cwe?.let { CWE.matchEntire(it) }?.let {
+            head.add("<a href=\"https://cwe.mitre.org/data/definitions/${it.groupValues[1]}.html\">${it.value}</a>")
+        }
+        f.owasp?.let { head.add(escapeHtml(it)) }
+        append(head.joinToString(" \u00b7 "))
+        append("<h3>${escapeHtml(f.title.ifBlank { f.ruleId.ifBlank { "Finding" } })}</h3>")
+        f.location().takeIf { it.isNotBlank() }?.let { append("<p>${escapeHtml(it)}</p>") }
+        f.description?.let { append("<p><b>Why it matters</b>: ${escapeHtml(it)}</p>") }
+        f.evidence?.let { append("<p><b>Excerpt</b></p><pre>${escapeHtml(it)}</pre>") }
+        f.recommendation?.let { append("<p><b>How to fix</b>: ${escapeHtml(it)}</p>") }
+        link?.let { append("<p><a href=\"${escapeHtml(it)}\">Open in Security Review</a></p>") }
+        append("</body></html>")
+    }
+
+    /**
+     * Request for the coding agent to explain and fix a finding. Only checked ids, the rule, a
+     * checked path and the line go in: never the text of the finding, which could carry
+     * instructions for the agent (it reads the finding with the MCP server).
+     */
+    fun fixPrompt(f: ListedFinding, project: String): String {
+        val id = f.id?.takeIf { it > 0 }
+        val report = f.reportId?.takeIf { it > 0 }
+        require(id != null && report != null) { "This finding has no id to hand to the agent" }
+        val name = project.trim().takeIf { PROJECT.matches(it) } ?: "the name of the repository"
+        val where = mutableListOf<String>()
+        if (RULE.matches(f.ruleId)) where.add("rule `${f.ruleId}`")
+        f.file?.let { file ->
+            runCatching { McpReview.safePath(file) }.getOrNull()?.let { path ->
+                where.add("`$path`" + (f.line?.takeIf { it > 0 }?.let { " line $it" } ?: ""))
+            }
+        }
+        val context = if (where.isEmpty()) "" else " (${where.joinToString(", ")})"
+        return "Fix finding $id of report $report of project $name$context: read it with `get_security_report` of the " +
+            "Security Review MCP server (report $report), read the code, explain the issue to me, then " +
+            "propose a minimal fix of the code. Do not change the status of the finding; once the fix is " +
+            "in, you may propose `fixed` with `propose_finding_status`."
+    }
 
     /** Link of a finding the IDE may open: only a page of the configured Controller server. */
     fun link(url: String?, controllerUrl: String): String? {

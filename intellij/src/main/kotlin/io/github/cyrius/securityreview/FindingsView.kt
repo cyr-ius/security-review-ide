@@ -14,6 +14,11 @@ import com.intellij.openapi.ui.SimpleToolWindowPanel
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.wm.ToolWindow
 import com.intellij.openapi.wm.ToolWindowFactory
+import com.intellij.openapi.actionSystem.ActionUpdateThread
+import com.intellij.openapi.actionSystem.AnAction
+import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.CommonDataKeys
+import com.intellij.openapi.ui.Splitter
 import com.intellij.ui.DoubleClickListener
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.content.ContentFactory
@@ -22,6 +27,8 @@ import com.redhat.devtools.lsp4ij.LanguageServerManager
 import java.awt.event.KeyAdapter
 import java.awt.event.KeyEvent
 import java.awt.event.MouseEvent
+import javax.swing.JEditorPane
+import javax.swing.event.HyperlinkEvent
 import javax.swing.tree.DefaultMutableTreeNode
 import javax.swing.tree.DefaultTreeModel
 import javax.swing.tree.TreePath
@@ -32,6 +39,10 @@ class FindingsService(private val project: Project) {
     @Volatile
     var findings: List<ListedFinding> = emptyList()
         private set
+
+    /** Finding selected in the tool window, for its Fix with the Agent button. */
+    @Volatile
+    var selected: ListedFinding? = null
 
     private val listeners = mutableListOf<() -> Unit>()
 
@@ -75,12 +86,30 @@ class FindingsToolWindowFactory : ToolWindowFactory, DumbAware {
             listOfNotNull(
                 ActionManager.getInstance().getAction("SecurityReview.Refresh"),
                 ActionManager.getInstance().getAction("SecurityReview.ReviewDependencies"),
+                ActionManager.getInstance().getAction("SecurityReview.FixFinding"),
             ),
         )
         val toolbar = ActionManager.getInstance().createActionToolbar(FINDINGS_TOOLBAR, actions, true)
         toolbar.targetComponent = panel
         panel.toolbar = toolbar.component
-        panel.setContent(JBScrollPane(tree))
+        // Explanation of the selected finding: escaped HTML, links checked before they open
+        val details = JEditorPane("text/html", "").apply {
+            isEditable = false
+            addHyperlinkListener { event ->
+                if (event.eventType == HyperlinkEvent.EventType.ACTIVATED) {
+                    val target = event.description ?: return@addHyperlinkListener
+                    val controller = SecreviewSettings.getInstance().state.controllerUrl
+                    if (target.startsWith("https://cwe.mitre.org/") || Findings.link(target, controller) != null) {
+                        BrowserUtil.browse(target)
+                    }
+                }
+            }
+        }
+        val splitter = Splitter(false, 0.5f).apply {
+            firstComponent = JBScrollPane(tree)
+            secondComponent = JBScrollPane(details)
+        }
+        panel.setContent(splitter)
 
         val service = FindingsService.getInstance(project)
         fun rebuild() {
@@ -99,6 +128,14 @@ class FindingsToolWindowFactory : ToolWindowFactory, DumbAware {
         }
         service.onChange(::rebuild)
         rebuild()
+
+        tree.addTreeSelectionListener {
+            val finding = (tree.lastSelectedPathComponent as? DefaultMutableTreeNode)?.userObject as? ListedFinding
+            service.selected = finding
+            val controller = SecreviewSettings.getInstance().state.controllerUrl
+            details.text = finding?.let { Findings.detailsHtml(it, Findings.link(it.url, controller)) } ?: ""
+            details.caretPosition = 0
+        }
 
         fun openSelected() {
             val node = tree.lastSelectedPathComponent as? DefaultMutableTreeNode ?: return
@@ -135,6 +172,41 @@ class FindingsToolWindowFactory : ToolWindowFactory, DumbAware {
             NotificationGroupManager.getInstance().getNotificationGroup("Security Review")
                 .createNotification("Security Review: this finding has no local file nor page to open.", NotificationType.INFORMATION)
                 .notify(project)
+        }
+    }
+}
+
+/** Hands the selected finding (tool window) or the finding at the caret (editor) to the coding agent. */
+class FixFindingAction : AnAction() {
+    override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
+
+    override fun update(e: AnActionEvent) {
+        val project = e.project
+        e.presentation.isEnabledAndVisible = project != null && target(e, project) != null
+    }
+
+    override fun actionPerformed(e: AnActionEvent) {
+        val project = e.project ?: return
+        val finding = target(e, project) ?: return
+        val prompt = try {
+            Findings.fixPrompt(finding, SecreviewSettings.getInstance().state.project)
+        } catch (error: IllegalArgumentException) {
+            NotificationGroupManager.getInstance().getNotificationGroup("Security Review")
+                .createNotification("Security Review: ${error.message}.", NotificationType.WARNING)
+                .notify(project)
+            return
+        }
+        AgentPrompt.copy(project, prompt, "Fix of finding ${finding.id}")
+    }
+
+    private fun target(e: AnActionEvent, project: Project): ListedFinding? {
+        val service = FindingsService.getInstance(project)
+        if (e.place == FINDINGS_TOOLBAR) return service.selected
+        val editor = e.getData(CommonDataKeys.EDITOR) ?: return null
+        val file = e.getData(CommonDataKeys.VIRTUAL_FILE) ?: return null
+        val line = editor.document.getLineNumber(editor.caretModel.offset) + 1
+        return service.findings.firstOrNull { f ->
+            f.line == line && f.uri?.let { VirtualFileManager.getInstance().findFileByUrl(it) } == file
         }
     }
 }

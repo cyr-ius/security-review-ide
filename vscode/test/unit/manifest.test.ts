@@ -60,3 +60,16 @@ describe("findings view", () => {
     assert.deepEqual(title, ["securityReview.refresh", "securityReview.reviewDependencies"]);
   });
 });
+
+describe("finding actions of the view", () => {
+  it("offer details and the fix by the agent on a finding only", () => {
+    const items = manifest.contributes.menus["view/item/context"];
+    for (const id of ["securityReview.showFindingDetails", "securityReview.fixFinding"]) {
+      const entries = items.filter((m: { command: string }) => m.command === id);
+      assert.ok(entries.length >= 1, id);
+      for (const entry of entries) {
+        assert.ok(entry.when.includes("viewItem == finding"), id);
+      }
+    }
+  });
+});

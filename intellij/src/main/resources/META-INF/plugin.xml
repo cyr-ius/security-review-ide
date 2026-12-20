@@ -35,15 +35,34 @@
                                 implementation="io.github.cyrius.securityreview.SecreviewStatusWidgetFactory"/>
         <notificationGroup id="Security Review" displayType="BALLOON"/>
         <postStartupActivity implementation="io.github.cyrius.securityreview.SecreviewStartup"/>
+        <toolWindow id="Security Review" anchor="bottom" icon="AllIcons.General.InspectionsEye"
+                    factoryClass="io.github.cyrius.securityreview.FindingsToolWindowFactory"/>
     </extensions>
 
     <actions>
         <group id="SecurityReview.Menu" text="Security Review" popup="true">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
-            <action id="SecurityReview.Refresh" class="io.github.cyrius.securityreview.RefreshAction"
+            <action id="SecurityReview.Refresh" class="io.github.cyrius.securityreview.RefreshAction" icon="AllIcons.Actions.Refresh"
                     text="Refresh Findings" description="Read the open findings and the gate again"/>
             <action id="SecurityReview.ScanFile" class="io.github.cyrius.securityreview.ScanFileAction"
                     text="Scan Current File" description="Scan the current file with the rules of the Controller server (nothing is saved)"/>
+            <separator/>
+            <action id="SecurityReview.ReviewFile" class="io.github.cyrius.securityreview.ReviewFileAction"
+                    text="Security Review of the File (Agent)" description="Copy the request of a security review of the selected files for your coding agent">
+                <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+                <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+            </action>
+            <action id="SecurityReview.ReviewDependencies" class="io.github.cyrius.securityreview.ReviewDependenciesAction" icon="AllIcons.Nodes.PpLib"
+                    text="Dependency Review (Agent)" description="Copy the request of a review of the manifests and lockfiles for your coding agent">
+                <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+                <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+            </action>
+            <action id="SecurityReview.FixFinding" class="io.github.cyrius.securityreview.FixFindingAction" icon="AllIcons.Actions.IntentionBulb"
+                    text="Fix Finding with the Agent" description="Copy the request to explain and fix the finding for your coding agent">
+                <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+            </action>
+            <action id="SecurityReview.ReviewCodebase" class="io.github.cyrius.securityreview.ReviewCodebaseAction"
+                    text="Review the Whole Codebase (Agent)" description="Copy the request of a review of the whole repository for your coding agent"/>
             <separator/>
             <action id="SecurityReview.SignIn" class="io.github.cyrius.securityreview.SignInAction"
                     text="Sign In" description="Sign in with OAuth"/>

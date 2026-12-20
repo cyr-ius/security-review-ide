@@ -8,6 +8,11 @@ import {
   TransportKind,
 } from "vscode-languageclient/node";
 import {
+  DEPENDENCY_FILES,
+  type GroupNode,
+  type ListedFinding,
+  MAX_REVIEW_FILES,
+  type McpReview,
   MIN_SERVER_VERSION,
   REVIEW_AGENTS,
   REVIEW_ON_COMMIT,
@@ -16,9 +21,17 @@ import {
   SEVERITIES,
   type Settings,
   type Status,
+  buildFixPrompt,
+  buildMcpReviewPrompt,
   buildReviewPrompt,
+  codebaseReviewLine,
   commitFromReflog,
+  findingLink,
+  findingLocation,
+  findingMarkdown,
   formatStatus,
+  groupFindings,
+  isDependencyFile,
   isServerTooOld,
   resolveLaunch,
   validateServerUrl,
@@ -43,6 +56,10 @@ let client: LanguageClient | undefined;
 let output: vscode.LogOutputChannel;
 let statusItem: vscode.StatusBarItem;
 let restarting: Promise<void> = Promise.resolve();
+let findingsView: FindingsProvider;
+let findingsTree: vscode.TreeView<ViewNode>;
+/** Projects whose due codebase review was already notified in this session. */
+const dueNotified = new Set<string>();
 
 function readSettings(): Settings {
   const cfg = vscode.workspace.getConfiguration("securityReview");
@@ -135,8 +152,10 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
     clientOptions,
   );
   next.onNotification("secreview/status", (status: Status) => {
-    const { text, tooltip } = formatStatus(status);
-    setStatusText(text, tooltip.join("\n"));
+    const { text, tooltip, otherBranch } = formatStatus(status);
+    setStatusText(text, tooltip.join("\n"), otherBranch !== undefined);
+    notifyCodebaseReview(status);
+    void loadFindings(next);
   });
   next.onRequest(
     "secreview/storeSecret",
@@ -186,9 +205,13 @@ function restart(context: vscode.ExtensionContext): Promise<void> {
   return restarting;
 }
 
-function setStatusText(text: string, tooltip: string): void {
+function setStatusText(text: string, tooltip: string, warn = false): void {
   statusItem.text = text;
   statusItem.tooltip = tooltip;
+  // Findings of another branch than the current one: highlighted so they are not mistaken.
+  statusItem.backgroundColor = warn
+    ? new vscode.ThemeColor("statusBarItem.warningBackground")
+    : undefined;
   statusItem.show();
 }
 
@@ -258,7 +281,15 @@ function reviewSettings(): { mode: ReviewOnCommit; agent: ReviewAgent } {
 
 /** Hand the review of a commit to the coding agent; it never sends anything itself. */
 async function launchReview(sha: string, agent: ReviewAgent, send: boolean): Promise<void> {
-  const prompt = buildReviewPrompt(sha, readSettings().project);
+  await sendToAgent(buildReviewPrompt(sha, readSettings().project), agent, send);
+}
+
+/**
+ * Open the chat of the coding agent with a review request (submitted when `send` is set for
+ * Copilot; Claude Code only pre-fills it). The request goes to the clipboard when the agent
+ * cannot be opened.
+ */
+async function sendToAgent(prompt: string, agent: ReviewAgent, send: boolean): Promise<void> {
   try {
     if (agent === "copilot") {
       await vscode.commands.executeCommand("workbench.action.chat.open", {
@@ -278,12 +309,327 @@ async function launchReview(sha: string, agent: ReviewAgent, send: boolean): Pro
       }
     }
   } catch (error) {
-    output.warn(`Review of ${sha.slice(0, 12)}: ${String(error)}`);
+    output.warn(`Review request: ${String(error)}`);
   }
   await vscode.env.clipboard.writeText(prompt);
   void vscode.window.showWarningMessage(
     `Security Review: cannot open ${agent === "copilot" ? "the chat" : "Claude Code"}; the review prompt is in the clipboard.`,
   );
+}
+
+/** Ask the coding agent for a review prompt of the MCP server on the given files. */
+async function requestMcpReview(
+  review: McpReview,
+  files: vscode.Uri[] = [],
+  lines?: { start: number; end: number },
+): Promise<void> {
+  let prompt: string;
+  try {
+    prompt = buildMcpReviewPrompt(review, readSettings().project, {
+      files: files.map((uri) => vscode.workspace.asRelativePath(uri, false)),
+      lines,
+    });
+  } catch (error) {
+    void vscode.window.showWarningMessage(
+      `Security Review: ${error instanceof Error ? error.message : "cannot build the request"}.`,
+    );
+    return;
+  }
+  await sendToAgent(prompt, reviewSettings().agent, true);
+}
+
+/** Files of a command run from the explorer (several selected) or the editor. */
+function selectedFiles(uri?: vscode.Uri, uris?: vscode.Uri[]): vscode.Uri[] {
+  if (uris && uris.length > 0) {
+    return uris;
+  }
+  if (uri instanceof vscode.Uri) {
+    return [uri];
+  }
+  const active = vscode.window.activeTextEditor?.document.uri;
+  return active ? [active] : [];
+}
+
+async function reviewFile(uri?: vscode.Uri, uris?: vscode.Uri[]): Promise<void> {
+  const files = selectedFiles(uri, uris).filter((f) => f.scheme === "file");
+  if (files.length === 0) {
+    void vscode.window.showInformationMessage("Security Review: no file to review.");
+    return;
+  }
+  const editor = vscode.window.activeTextEditor;
+  let lines: { start: number; end: number } | undefined;
+  if (
+    files.length === 1 &&
+    editor &&
+    !editor.selection.isEmpty &&
+    editor.document.uri.toString() === files[0].toString()
+  ) {
+    lines = { start: editor.selection.start.line + 1, end: editor.selection.end.line + 1 };
+  }
+  await requestMcpReview("security-review", files, lines);
+}
+
+async function reviewDependencies(uri?: vscode.Uri, uris?: vscode.Uri[]): Promise<void> {
+  let files = (uri || uris ? selectedFiles(uri, uris) : []).filter((f) =>
+    isDependencyFile(f.path),
+  );
+  if (files.length === 0) {
+    // From the palette: the manifests and lockfiles of the workspace
+    files = await vscode.workspace.findFiles(
+      `**/{${DEPENDENCY_FILES.join(",")}}`,
+      "**/{node_modules,.venv,venv,vendor,target,dist,build,.git}/**",
+      MAX_REVIEW_FILES,
+    );
+  }
+  if (files.length === 0) {
+    void vscode.window.showInformationMessage(
+      "Security Review: no manifest or lockfile found in the workspace.",
+    );
+    return;
+  }
+  await requestMcpReview("dependency-review", files);
+}
+
+async function reviewCodebase(): Promise<void> {
+  const choice = await vscode.window.showWarningMessage(
+    "Security Review: review the whole repository with the coding agent? It scans and reads every file: it takes time and agent usage.",
+    { modal: true },
+    "Review",
+  );
+  if (choice === "Review") {
+    await requestMcpReview("codebase-review");
+  }
+}
+
+/** Menu of the status bar item: refresh and the reviews the agent can run. */
+async function showMenu(): Promise<void> {
+  const items: (vscode.QuickPickItem & { command: string })[] = [
+    { label: "$(refresh) Refresh findings", command: "securityReview.refresh" },
+    { label: "$(file-code) Security review of the current file", command: "securityReview.reviewFile" },
+    { label: "$(package) Dependency review", command: "securityReview.reviewDependencies" },
+    { label: "$(search) Review the whole codebase", command: "securityReview.reviewCodebase" },
+  ];
+  const picked = await vscode.window.showQuickPick(items, { title: "Security Review" });
+  if (picked) {
+    await vscode.commands.executeCommand(picked.command);
+  }
+}
+
+/** Once per project and session: say that a review of the whole repository is due. */
+function notifyCodebaseReview(status: Status): void {
+  const line = codebaseReviewLine(status);
+  const key = status.project ?? "";
+  if (!line || dueNotified.has(key)) {
+    return;
+  }
+  dueNotified.add(key);
+  void vscode.window
+    .showInformationMessage(`Security Review: ${line}.`, "Review the whole codebase")
+    .then((choice) => (choice ? reviewCodebase() : undefined));
+}
+
+type ViewNode =
+  | { kind: "group"; node: GroupNode }
+  | { kind: "severity"; group: string; severity: string; findings: ListedFinding[] }
+  | { kind: "finding"; finding: ListedFinding };
+
+const SEVERITY_ICONS: Record<string, string> = {
+  critical: "error",
+  high: "error",
+  medium: "warning",
+  low: "info",
+  info: "circle-outline",
+};
+
+/** View "Security Review": the open findings of the shown branch, by group and severity. */
+class FindingsProvider implements vscode.TreeDataProvider<ViewNode> {
+  private readonly changed = new vscode.EventEmitter<void>();
+  readonly onDidChangeTreeData = this.changed.event;
+  private groups: GroupNode[] = [];
+  findings: ListedFinding[] = [];
+  branch = "";
+
+  update(findings: ListedFinding[], branch: string): void {
+    this.findings = findings;
+    this.groups = groupFindings(findings);
+    this.branch = branch;
+    this.changed.fire();
+  }
+
+  getChildren(element?: ViewNode): ViewNode[] {
+    if (!element) {
+      return this.groups.map((node) => ({ kind: "group", node }));
+    }
+    if (element.kind === "group") {
+      return element.node.severities.map((s) => ({
+        kind: "severity",
+        group: element.node.group,
+        severity: s.severity,
+        findings: s.findings,
+      }));
+    }
+    if (element.kind === "severity") {
+      return element.findings.map((finding) => ({ kind: "finding", finding }));
+    }
+    return [];
+  }
+
+  getTreeItem(element: ViewNode): vscode.TreeItem {
+    if (element.kind === "group") {
+      const item = new vscode.TreeItem(
+        `${element.node.label} (${element.node.count})`,
+        element.node.count
+          ? vscode.TreeItemCollapsibleState.Expanded
+          : vscode.TreeItemCollapsibleState.None,
+      );
+      item.iconPath = new vscode.ThemeIcon(element.node.group === "dependency" ? "package" : "code");
+      return item;
+    }
+    if (element.kind === "severity") {
+      const label = element.severity[0].toUpperCase() + element.severity.slice(1);
+      const item = new vscode.TreeItem(
+        `${label} (${element.findings.length})`,
+        vscode.TreeItemCollapsibleState.Collapsed,
+      );
+      item.id = `${element.group}/${element.severity}`;
+      item.iconPath = new vscode.ThemeIcon(SEVERITY_ICONS[element.severity] ?? "circle-outline");
+      return item;
+    }
+    const finding = element.finding;
+    const item = new vscode.TreeItem(finding.title || finding.ruleId || "Finding");
+    item.description = findingLocation(finding);
+    // Text of the finding escaped; no command link, no HTML
+    const tooltip = new vscode.MarkdownString(
+      findingMarkdown(finding, findingLink(finding.url, readSettings().controllerUrl)),
+    );
+    tooltip.isTrusted = false;
+    tooltip.supportHtml = false;
+    item.tooltip = tooltip;
+    item.contextValue = "finding";
+    item.iconPath = new vscode.ThemeIcon(SEVERITY_ICONS[finding.severity ?? ""] ?? "circle-outline");
+    item.command = {
+      command: "securityReview.openListedFinding",
+      title: "Open",
+      arguments: [finding],
+    };
+    return item;
+  }
+}
+
+/** Read `secreview/findings` for the view; hidden when the server does not answer it. */
+async function loadFindings(languageClient: LanguageClient): Promise<void> {
+  try {
+    const listing = await languageClient.sendRequest<{
+      shownBranch?: string | null;
+      findings?: ListedFinding[];
+    }>("secreview/findings");
+    const findings = Array.isArray(listing?.findings) ? listing.findings : [];
+    findingsView.update(findings, listing?.shownBranch ?? "");
+    findingsTree.description = listing?.shownBranch ?? "";
+    await vscode.commands.executeCommand("setContext", "securityReview.findingsView", true);
+  } catch (error) {
+    output.info(`Findings view unavailable (security-review-ci 14.5.0 or later): ${String(error)}`);
+    await vscode.commands.executeCommand("setContext", "securityReview.findingsView", false);
+  }
+}
+
+/** Open a finding of the view: its local file at its line, else its page on the Controller. */
+async function openListedFinding(finding?: ListedFinding): Promise<void> {
+  if (!finding) {
+    return;
+  }
+  if (finding.uri) {
+    const uri = vscode.Uri.parse(finding.uri);
+    if (uri.scheme === "file") {
+      const line = Math.max(0, (finding.line ?? 1) - 1);
+      await vscode.window.showTextDocument(uri, {
+        selection: new vscode.Range(line, 0, line, 0),
+        preview: true,
+      });
+      return;
+    }
+  }
+  const link = findingLink(finding.url, readSettings().controllerUrl);
+  if (link) {
+    await vscode.env.openExternal(vscode.Uri.parse(link));
+  } else {
+    void vscode.window.showInformationMessage(
+      "Security Review: this finding has no local file nor page to open.",
+    );
+  }
+}
+
+/** The finding of a command run from the view (a node) or from a quick fix (a finding). */
+function findingOf(arg?: ViewNode | ListedFinding): ListedFinding | undefined {
+  if (arg && "kind" in arg) {
+    return arg.kind === "finding" ? arg.finding : undefined;
+  }
+  return arg;
+}
+
+/** Show the explanation of a finding in a Markdown preview (useful without a local file). */
+async function showFindingDetails(arg?: ViewNode | ListedFinding): Promise<void> {
+  const finding = findingOf(arg);
+  if (!finding) {
+    return;
+  }
+  const content = findingMarkdown(finding, findingLink(finding.url, readSettings().controllerUrl));
+  const document = await vscode.workspace.openTextDocument({ language: "markdown", content });
+  await vscode.commands.executeCommand("markdown.showPreview", document.uri);
+}
+
+/** Hand a finding to the coding agent, which explains it and proposes a fix. */
+async function fixFinding(arg?: ViewNode | ListedFinding): Promise<void> {
+  const finding = findingOf(arg);
+  if (!finding) {
+    return;
+  }
+  let prompt: string;
+  try {
+    prompt = buildFixPrompt(finding, readSettings().project);
+  } catch (error) {
+    void vscode.window.showWarningMessage(
+      `Security Review: ${error instanceof Error ? error.message : "cannot build the request"}.`,
+    );
+    return;
+  }
+  await sendToAgent(prompt, reviewSettings().agent, true);
+}
+
+/** "Fix with the agent" on the diagnostics of the stored findings (matched in the view list). */
+class FixProvider implements vscode.CodeActionProvider {
+  provideCodeActions(
+    document: vscode.TextDocument,
+    _range: vscode.Range,
+    context: vscode.CodeActionContext,
+  ): vscode.CodeAction[] {
+    const actions: vscode.CodeAction[] = [];
+    for (const diagnostic of context.diagnostics) {
+      if (diagnostic.source !== "secreview" && diagnostic.source !== "secreview (dependency)") {
+        continue;
+      }
+      const code = typeof diagnostic.code === "object" ? diagnostic.code.value : diagnostic.code;
+      const finding = findingsView.findings.find(
+        (f) =>
+          f.uri &&
+          f.line === diagnostic.range.start.line + 1 &&
+          (f.ruleId ?? "") === String(code ?? "") &&
+          vscode.Uri.parse(f.uri).fsPath === document.uri.fsPath,
+      );
+      if (!finding) {
+        continue;
+      }
+      const action = new vscode.CodeAction("Fix with the agent", vscode.CodeActionKind.QuickFix);
+      action.diagnostics = [diagnostic];
+      action.command = {
+        command: "securityReview.fixFinding",
+        title: "Fix with the agent",
+        arguments: [finding],
+      };
+      actions.push(action);
+    }
+    return actions;
+  }
 }
 
 /** Watch the reflog of each repository and offer (or start) an agent review after a commit. */
@@ -329,7 +675,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   output = vscode.window.createOutputChannel("Security Review", { log: true });
   statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 0);
   statusItem.name = "Security Review";
-  statusItem.command = "securityReview.refresh";
+  statusItem.command = "securityReview.menu";
   context.subscriptions.push(output, statusItem);
 
   const register = (id: string, fn: (...args: any[]) => unknown) =>
@@ -361,6 +707,23 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }
     return runServerCommand("secreview.scanFile", uri.toString());
   });
+  register("securityReview.reviewFile", reviewFile);
+  register("securityReview.reviewDependencies", reviewDependencies);
+  register("securityReview.reviewCodebase", reviewCodebase);
+  register("securityReview.menu", showMenu);
+  register("securityReview.openListedFinding", openListedFinding);
+  register("securityReview.showFindingDetails", showFindingDetails);
+  register("securityReview.fixFinding", fixFinding);
+  context.subscriptions.push(
+    vscode.languages.registerCodeActionsProvider({ scheme: "file" }, new FixProvider(), {
+      providedCodeActionKinds: [vscode.CodeActionKind.QuickFix],
+    }),
+  );
+  findingsView = new FindingsProvider();
+  findingsTree = vscode.window.createTreeView("securityReview.findings", {
+    treeDataProvider: findingsView,
+  });
+  context.subscriptions.push(findingsTree);
   register("securityReview.signIn", () => runServerCommand("secreview.signIn"));
   register("securityReview.signOut", () => runServerCommand("secreview.signOut"));
 

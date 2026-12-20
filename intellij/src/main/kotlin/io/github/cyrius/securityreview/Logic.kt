@@ -137,28 +137,70 @@ data class SecreviewStatus(
     val gateBlocking: Int? = null,
     val authenticated: Boolean? = null,
     val error: String? = null,
+    /** A review of the whole repository is asked on the project (null: server without it). */
+    val codebaseReviewDue: Boolean? = null,
+    val codebaseReviewReasons: List<String> = emptyList(),
+    val codebaseReviewLastAt: String? = null,
+    /** Every open finding by severity, code and vulnerable dependencies (null: server without it). */
+    val summaryCode: Map<String, Int>? = null,
+    val summaryDependency: Map<String, Int>? = null,
 ) {
+    /** Tooltip line of a due codebase review, null when none is due. */
+    fun codebaseReviewLine(): String? {
+        if (codebaseReviewDue != true) return null
+        val reasons = codebaseReviewReasons.mapNotNull {
+            when (it) {
+                "requested" -> "asked by a person"
+                "interval" -> "periodic"
+                else -> null
+            }
+        }
+        val why = if (reasons.isEmpty()) "" else " (${reasons.joinToString(", ")})"
+        return "Full codebase review due$why, last one: ${codebaseReviewLastAt?.take(10) ?: "never"}"
+    }
+
+    /** Branch whose findings are shown when it is not the current one (fallback), else null. */
+    val otherBranch: String?
+        get() = shownBranch?.takeIf { it != branch }
+
+    /** The text names [otherBranch], so that the count is not read as the current branch's. */
     fun text(): String {
-        val count = findings?.toString() ?: "?"
+        val code = summaryCode?.let { Findings.describe(it) }
+        val deps = summaryDependency?.let { Findings.describe(it) }
+        val count = if (code != null && deps != null) "${code.first} \u00b7 deps ${deps.first}" else findings?.toString() ?: "?"
         val gate = when (gatePassed) {
             true -> " \u2713"
             false -> " \u2717"
             null -> ""
         }
-        return if (error != null) "secreview: !" else "secreview: $count$gate"
+        val from = otherBranch?.let { " ($it)" } ?: ""
+        val due = if (codebaseReviewDue == true) " \u00b7 review due" else ""
+        return if (error != null) "secreview: !" else "secreview: $count$gate$from$due"
     }
 
     fun tooltip(): String = buildList {
         add("Security Review")
         project?.let { add("Project: $it") }
         branch?.let { add("Branch: $it") }
-        if (shownBranch != null && shownBranch != branch) add("Findings of: $shownBranch")
-        findings?.let { add("Open findings: $it") }
+        otherBranch?.let {
+            add("No report for branch ${branch ?: "HEAD"}: findings shown from branch $it")
+            add("Lines of files changed since that report are only weak warnings")
+        }
+        val code = summaryCode?.let { Findings.describe(it) }
+        val deps = summaryDependency?.let { Findings.describe(it) }
+        if (code != null && deps != null) {
+            add("Code: ${code.first}${code.second.takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: ""}")
+            add("Dependencies: ${deps.first}${deps.second.takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: ""}")
+            findings?.let { add("Shown in the editor: $it (Minimum severity, files present locally)") }
+        } else {
+            findings?.let { add("Open findings: $it") }
+        }
         when (gatePassed) {
             true -> add("Gate: passed")
             false -> add("Gate: blocked (${gateBlocking ?: "?"} blocking, fail on ${gateFailOn ?: "?"})")
             null -> add("Gate: unknown")
         }
+        codebaseReviewLine()?.let { add("$it: Tools > Security Review > Review the Whole Codebase") }
         if (authenticated == false) add("Not signed in")
         error?.let { add("Error: $it") }
         add("Click to refresh")
@@ -196,5 +238,179 @@ object CommitReview {
             "the `security-review` prompt of the Security Review MCP server on it (`request_project`, " +
             "`scan_code` on each changed file, `get_review_checklist`), and call `save_security_report` " +
             "once with project $name, the current branch and commit $sha."
+    }
+}
+
+/** Reviews of the Security Review MCP server handed to the coding agent: shared with VS Code. */
+object McpReview {
+    const val SECURITY = "security-review"
+    const val DEPENDENCIES = "dependency-review"
+    const val CODEBASE = "codebase-review"
+    const val MAX_FILES = 20
+
+    /** Manifests and lockfiles offered to the `dependency-review` prompt (file names). */
+    val DEPENDENCY_FILES = setOf(
+        "package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml",
+        "pyproject.toml", "uv.lock", "poetry.lock", "Pipfile", "Pipfile.lock", "requirements.txt",
+        "pom.xml", "build.gradle", "build.gradle.kts", "gradle.lockfile", "go.mod", "go.sum",
+        "Cargo.toml", "Cargo.lock", "composer.json", "composer.lock", "Gemfile", "Gemfile.lock",
+        "packages.lock.json", "Directory.Packages.props",
+    )
+
+    private val PROJECT = Regex("^[A-Za-z0-9._-]{1,100}$")
+    private val SAFE_PATH = Regex("^[\\p{L}\\p{N} ._+@()-]+(/[\\p{L}\\p{N} ._+@()-]+)*$")
+
+    fun isDependencyFile(path: String): Boolean = path.split('/', '\\').last() in DEPENDENCY_FILES
+
+    /**
+     * Workspace-relative path checked before it goes into a request to the agent: no absolute
+     * path, no `..`, no backtick, quote, newline or other character that could carry an instruction.
+     */
+    fun safePath(path: String): String {
+        val relative = path.replace('\\', '/')
+        require(
+            relative.length <= 300 && SAFE_PATH.matches(relative) &&
+                relative.split('/').none { it == "." || it == ".." || it.trim() != it },
+        ) { "Unsupported file name for a review request" }
+        return relative
+    }
+
+    /**
+     * Request for the coding agent. Only the prompt name, the project setting, checked paths and
+     * line numbers go in: never the content of a file (the agent reads the files itself).
+     */
+    fun prompt(review: String, project: String, files: List<String> = emptyList(), lines: IntRange? = null): String {
+        val name = project.trim().takeIf { PROJECT.matches(it) } ?: "the name of the repository"
+        val save = "and call `save_security_report` once with project $name and the current branch."
+        if (review == CODEBASE) {
+            return "Security review of the whole repository: follow the `codebase-review` prompt of the " +
+                "Security Review MCP server (it starts with `request_project`), $save"
+        }
+        require(review == SECURITY || review == DEPENDENCIES) { "Unknown review" }
+        val checked = files.map(::safePath)
+        require(checked.isNotEmpty()) { "No file to review" }
+        require(checked.size <= MAX_FILES) { "At most $MAX_FILES files per review request" }
+        var what = checked.joinToString(", ") { "`$it`" }
+        if (lines != null && checked.size == 1) {
+            val start = maxOf(1, lines.first)
+            what = "lines $start-${maxOf(start, lines.last)} of $what"
+        }
+        return if (review == DEPENDENCIES) {
+            "Dependency review of $what: follow the `dependency-review` prompt of the Security " +
+                "Review MCP server on these files (`request_project` first), $save"
+        } else {
+            "Security review of $what: read the code, then follow the `security-review` prompt of " +
+                "the Security Review MCP server on it (`request_project` first), $save"
+        }
+    }
+}
+
+/** An open finding of `secreview/findings`. */
+data class ListedFinding(
+    val id: Int? = null,
+    val title: String = "",
+    val severity: String = "medium",
+    val category: String = "code",
+    val ruleId: String = "",
+    val file: String? = null,
+    val line: Int? = null,
+    val uri: String? = null,
+    val url: String? = null,
+    val description: String? = null,
+    val evidence: String? = null,
+    val recommendation: String? = null,
+    val cwe: String? = null,
+    val owasp: String? = null,
+    val reportId: Int? = null,
+) {
+    /** `app/db.py:42`, or the rule when the finding has no file. */
+    fun location(): String = file?.let { f -> line?.let { "$f:$it" } ?: f } ?: ruleId
+
+    override fun toString(): String = listOf(title.ifBlank { ruleId.ifBlank { "Finding" } }, location())
+        .filter { it.isNotBlank() }
+        .joinToString(" \u2014 ")
+}
+
+/** Summary and view of the open findings: pure parts, shared with the VS Code extension. */
+object Findings {
+    val SEVERITIES = listOf("critical", "high", "medium", "low", "info")
+
+    /** Total and `2 high, 6 medium` (worst first, zeros left out) of a group of the summary. */
+    fun describe(counts: Map<String, Int>): Pair<Int, String> {
+        val present = SEVERITIES.mapNotNull { s -> counts[s]?.takeIf { it > 0 }?.let { s to it } }
+        return present.sumOf { it.second } to present.joinToString(", ") { "${it.second} ${it.first}" }
+    }
+
+    /** Findings by group ("Code", "Dependencies"), then by severity, worst first, empty severities left out. */
+    fun group(findings: List<ListedFinding>): List<Pair<String, List<Pair<String, List<ListedFinding>>>>> =
+        listOf("code" to "Code", "dependency" to "Dependencies").map { (group, label) ->
+            val inGroup = findings.filter { (if (it.category == "dependency") "dependency" else "code") == group }
+            val bySeverity = SEVERITIES.map { s ->
+                s to inGroup.filter { (if (it.severity in SEVERITIES) it.severity else "medium") == s }
+            }.filter { it.second.isNotEmpty() }
+            label to bySeverity
+        }
+
+    private val CWE = Regex("^CWE-(\\d{1,6})$")
+    private val RULE = Regex("^[A-Za-z0-9._:-]{1,60}$")
+    private val PROJECT = Regex("^[A-Za-z0-9._-]{1,100}$")
+
+    /** Text shown as is in HTML. */
+    fun escapeHtml(text: String): String = text
+        .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        .replace("\"", "&quot;").replace("'", "&#39;")
+
+    /**
+     * Explanation of a finding for the details panel: severity, rule, CWE (link to MITRE), OWASP,
+     * why it matters, the excerpt and how to fix it. Its text is escaped; the only links are the
+     * CWE one (checked) and [link], the page of the finding checked by [Findings.link].
+     */
+    fun detailsHtml(f: ListedFinding, link: String?): String = buildString {
+        append("<html><body>")
+        val head = mutableListOf("<b>${escapeHtml(f.severity.replaceFirstChar { it.uppercase() })}</b>")
+        if (f.ruleId.isNotBlank()) head.add("<code>${escapeHtml(f.ruleId)}</code>")
+        f.cwe?.let { CWE.matchEntire(it) }?.let {
+            head.add("<a href=\"https://cwe.mitre.org/data/definitions/${it.groupValues[1]}.html\">${it.value}</a>")
+        }
+        f.owasp?.let { head.add(escapeHtml(it)) }
+        append(head.joinToString(" \u00b7 "))
+        append("<h3>${escapeHtml(f.title.ifBlank { f.ruleId.ifBlank { "Finding" } })}</h3>")
+        f.location().takeIf { it.isNotBlank() }?.let { append("<p>${escapeHtml(it)}</p>") }
+        f.description?.let { append("<p><b>Why it matters</b>: ${escapeHtml(it)}</p>") }
+        f.evidence?.let { append("<p><b>Excerpt</b></p><pre>${escapeHtml(it)}</pre>") }
+        f.recommendation?.let { append("<p><b>How to fix</b>: ${escapeHtml(it)}</p>") }
+        link?.let { append("<p><a href=\"${escapeHtml(it)}\">Open in Security Review</a></p>") }
+        append("</body></html>")
+    }
+
+    /**
+     * Request for the coding agent to explain and fix a finding. Only checked ids, the rule, a
+     * checked path and the line go in: never the text of the finding, which could carry
+     * instructions for the agent (it reads the finding with the MCP server).
+     */
+    fun fixPrompt(f: ListedFinding, project: String): String {
+        val id = f.id?.takeIf { it > 0 }
+        val report = f.reportId?.takeIf { it > 0 }
+        require(id != null && report != null) { "This finding has no id to hand to the agent" }
+        val name = project.trim().takeIf { PROJECT.matches(it) } ?: "the name of the repository"
+        val where = mutableListOf<String>()
+        if (RULE.matches(f.ruleId)) where.add("rule `${f.ruleId}`")
+        f.file?.let { file ->
+            runCatching { McpReview.safePath(file) }.getOrNull()?.let { path ->
+                where.add("`$path`" + (f.line?.takeIf { it > 0 }?.let { " line $it" } ?: ""))
+            }
+        }
+        val context = if (where.isEmpty()) "" else " (${where.joinToString(", ")})"
+        return "Fix finding $id of report $report of project $name$context: read it with `get_security_report` of the " +
+            "Security Review MCP server (report $report), read the code, explain the issue to me, then " +
+            "propose a minimal fix of the code. Do not change the status of the finding; once the fix is " +
+            "in, you may propose `fixed` with `propose_finding_status`."
+    }
+
+    /** Link of a finding the IDE may open: only a page of the configured Controller server. */
+    fun link(url: String?, controllerUrl: String): String? {
+        if (url.isNullOrBlank() || controllerUrl.isBlank() || UrlRules.validationError(controllerUrl) != null) return null
+        val base = UrlRules.normalize(controllerUrl).removeSuffix("/ui").removeSuffix("/api/v1").removeSuffix("/api")
+        return url.takeIf { it.startsWith("$base/ui/") }
     }
 }

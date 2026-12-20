@@ -11,6 +11,13 @@ describe("Security Review extension", () => {
       "securityReview.setToken",
       "securityReview.refresh",
       "securityReview.scanFile",
+      "securityReview.reviewFile",
+      "securityReview.reviewDependencies",
+      "securityReview.reviewCodebase",
+      "securityReview.menu",
+      "securityReview.openListedFinding",
+      "securityReview.showFindingDetails",
+      "securityReview.fixFinding",
     ]) {
       assert.ok(commands.includes(id), id);
     }

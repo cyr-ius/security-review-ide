@@ -114,19 +114,79 @@ export interface Status {
   gate?: { passed: boolean; failOn?: string; blocking?: number } | null;
   authenticated?: boolean;
   error?: string | null;
+  /** Review of the whole repository asked on the project (absent: server without it). */
+  codebaseReview?: {
+    due?: boolean;
+    reasons?: string[];
+    lastReviewAt?: string | null;
+  } | null;
+  /** Every open finding by group and severity (absent: server without it). */
+  summary?: Summary | null;
 }
 
-/** Status bar text and tooltip lines for a `secreview/status` notification. */
-export function formatStatus(status: Status): { text: string; tooltip: string[] } {
-  const count = status.findings ?? 0;
+/** Tooltip line of a due codebase review, undefined when none is due. */
+export function codebaseReviewLine(status: Status): string | undefined {
+  const review = status.codebaseReview;
+  if (!review?.due) {
+    return undefined;
+  }
+  const reasons = (review.reasons ?? [])
+    .map((r) => (r === "requested" ? "asked by a person" : r === "interval" ? "periodic" : ""))
+    .filter(Boolean);
+  const last = review.lastReviewAt ? review.lastReviewAt.slice(0, 10) : "never";
+  return (
+    `Full codebase review due${reasons.length ? ` (${reasons.join(", ")})` : ""}, ` +
+    `last one: ${last}`
+  );
+}
+
+/** Branch whose findings are shown when it is not the current one (fallback), else undefined. */
+export function otherShownBranch(status: Status): string | undefined {
+  return status.shownBranch && status.shownBranch !== status.branch
+    ? status.shownBranch
+    : undefined;
+}
+
+/**
+ * Status bar text and tooltip lines for a `secreview/status` notification. `otherBranch` is
+ * set when the findings come from another branch than the current one: the text names it, so
+ * that the count is not read as the findings of the current branch.
+ */
+export function formatStatus(status: Status): {
+  text: string;
+  tooltip: string[];
+  otherBranch?: string;
+} {
+  const code = status.summary ? describeCounts(status.summary.code) : undefined;
+  const deps = status.summary ? describeCounts(status.summary.dependency) : undefined;
+  const count =
+    code && deps ? `${code.total} \u00b7 $(package) ${deps.total}` : `${status.findings ?? 0}`;
   let gate = "";
   if (status.gate) {
     gate = status.gate.passed ? " \u2713" : ` \u2717 ${status.gate.blocking ?? 0}`;
   }
-  const text = `$(shield) secreview: ${count}${gate}${status.error ? " $(warning)" : ""}`;
+  const otherBranch = otherShownBranch(status);
+  const from = otherBranch ? ` $(git-branch) ${otherBranch}` : "";
+  const due = codebaseReviewLine(status);
+  const text =
+    `$(shield) secreview: ${count}${gate}${from}${due ? " $(search) review due" : ""}` +
+    `${status.error ? " $(warning)" : ""}`;
   const tooltip = [`Project: ${status.project ?? "?"}`, `Branch: ${status.branch ?? "?"}`];
-  if (status.shownBranch && status.shownBranch !== status.branch) {
-    tooltip.push(`Findings shown from branch: ${status.shownBranch}`);
+  if (code && deps) {
+    tooltip.push(
+      `Code: ${code.total}${code.detail ? ` (${code.detail})` : ""}`,
+      `Dependencies: ${deps.total}${deps.detail ? ` (${deps.detail})` : ""}`,
+      `Shown in the editor: ${status.findings ?? 0} (Minimum severity, files present locally)`,
+    );
+  }
+  if (due) {
+    tooltip.push(`${due}: click, then "Review the whole codebase"`);
+  }
+  if (otherBranch) {
+    tooltip.push(
+      `No report for branch ${status.branch ?? "HEAD"}: findings shown from branch ${otherBranch}.`,
+      "Lines of files changed since that report are only hints (not listed in Problems).",
+    );
   }
   if (status.gate) {
     tooltip.push(
@@ -141,7 +201,7 @@ export function formatStatus(status: Status): { text: string; tooltip: string[] 
   if (status.error) {
     tooltip.push(`Error: ${status.error}`);
   }
-  return { text, tooltip };
+  return { text, tooltip, otherBranch };
 }
 
 export const REVIEW_ON_COMMIT = ["off", "ask", "auto"] as const;
@@ -187,5 +247,307 @@ export function buildReviewPrompt(sha: string, project: string): string {
     "the `security-review` prompt of the Security Review MCP server on it (`request_project`, " +
     "`scan_code` on each changed file, `get_review_checklist`), and call `save_security_report` " +
     `once with project ${name}, the current branch and commit ${sha}.`
+  );
+}
+
+/** Reviews of the Security Review MCP server that the editor can hand to the coding agent. */
+export const MCP_REVIEWS = ["security-review", "dependency-review", "codebase-review"] as const;
+export type McpReview = (typeof MCP_REVIEWS)[number];
+
+/** Manifests and lockfiles offered to the `dependency-review` prompt (file names). */
+export const DEPENDENCY_FILES = [
+  "package.json",
+  "package-lock.json",
+  "npm-shrinkwrap.json",
+  "yarn.lock",
+  "pnpm-lock.yaml",
+  "pyproject.toml",
+  "uv.lock",
+  "poetry.lock",
+  "Pipfile",
+  "Pipfile.lock",
+  "requirements.txt",
+  "pom.xml",
+  "build.gradle",
+  "build.gradle.kts",
+  "gradle.lockfile",
+  "go.mod",
+  "go.sum",
+  "Cargo.toml",
+  "Cargo.lock",
+  "composer.json",
+  "composer.lock",
+  "Gemfile",
+  "Gemfile.lock",
+  "packages.lock.json",
+  "Directory.Packages.props",
+] as const;
+
+/** Most files named in one review request. */
+export const MAX_REVIEW_FILES = 20;
+
+// Workspace-relative path: letters, digits, space and . _ - + @ ( ) separated by "/".
+const SAFE_PATH = /^[\p{L}\p{N} ._+@()-]+(\/[\p{L}\p{N} ._+@()-]+)*$/u;
+
+/** Whether a file name is a manifest or a lockfile of `DEPENDENCY_FILES`. */
+export function isDependencyFile(path: string): boolean {
+  const name = path.split(/[\\/]/).at(-1) ?? "";
+  return (DEPENDENCY_FILES as readonly string[]).includes(name);
+}
+
+/**
+ * Workspace-relative path checked before it goes into a request to the agent: no absolute
+ * path, no `..`, no backtick, quote, newline or other character that could carry an
+ * instruction. Throws an Error otherwise.
+ */
+export function safeReviewPath(path: string): string {
+  const relative = path.replace(/\\/g, "/");
+  if (
+    relative.length > 300 ||
+    !SAFE_PATH.test(relative) ||
+    relative.split("/").some((part) => part === "." || part === ".." || part.trim() !== part)
+  ) {
+    throw new Error("Unsupported file name for a review request");
+  }
+  return relative;
+}
+
+export interface ReviewTarget {
+  /** Workspace-relative paths (none for `codebase-review`). */
+  files?: string[];
+  /** 1-based lines of a selection in the single file. */
+  lines?: { start: number; end: number };
+}
+
+/**
+ * Request sent to the coding agent to run a review prompt of the Security Review MCP server.
+ * Only the prompt name, the project setting, checked paths and line numbers go in: never the
+ * content of a file, which could carry instructions for the agent (it reads the files itself).
+ */
+export function buildMcpReviewPrompt(
+  review: McpReview,
+  project: string,
+  target: ReviewTarget = {},
+): string {
+  const name = /^[A-Za-z0-9._-]{1,100}$/.test(project.trim())
+    ? project.trim()
+    : "the name of the repository";
+  const save =
+    `and call \`save_security_report\` once with project ${name} and the current branch.`;
+  if (review === "codebase-review") {
+    return (
+      "Security review of the whole repository: follow the `codebase-review` prompt of the " +
+      `Security Review MCP server (it starts with \`request_project\`), ${save}`
+    );
+  }
+  const files = (target.files ?? []).map(safeReviewPath);
+  if (files.length === 0) {
+    throw new Error("No file to review");
+  }
+  if (files.length > MAX_REVIEW_FILES) {
+    throw new Error(`At most ${MAX_REVIEW_FILES} files per review request`);
+  }
+  let what = files.map((file) => `\`${file}\``).join(", ");
+  const lines = target.lines;
+  if (lines && files.length === 1) {
+    const start = Math.max(1, Math.trunc(lines.start));
+    const end = Math.max(start, Math.trunc(lines.end));
+    what = `lines ${start}-${end} of ${what}`;
+  }
+  if (review === "dependency-review") {
+    return (
+      `Dependency review of ${what}: follow the \`dependency-review\` prompt of the Security ` +
+      `Review MCP server on these files (\`request_project\` first), ${save}`
+    );
+  }
+  return (
+    `Security review of ${what}: read the code, then follow the \`security-review\` prompt of ` +
+    `the Security Review MCP server on it (\`request_project\` first), ${save}`
+  );
+}
+
+export const FINDING_GROUPS = ["code", "dependency"] as const;
+export type FindingGroup = (typeof FINDING_GROUPS)[number];
+export type Summary = Partial<Record<FindingGroup, Partial<Record<Severity, number>>>>;
+
+/** An open finding of `secreview/findings`. */
+export interface ListedFinding {
+  id?: number | null;
+  title?: string;
+  severity?: string;
+  category?: string;
+  ruleId?: string;
+  file?: string | null;
+  line?: number | null;
+  uri?: string | null;
+  url?: string | null;
+  description?: string | null;
+  evidence?: string | null;
+  recommendation?: string | null;
+  cwe?: string | null;
+  owasp?: string | null;
+  reportId?: number | null;
+}
+
+/** Total and `2 high, 6 medium` (worst first, zeros left out) of a group of the summary. */
+export function describeCounts(counts: Partial<Record<Severity, number>> = {}): {
+  total: number;
+  detail: string;
+} {
+  const parts: string[] = [];
+  let total = 0;
+  for (const severity of [...SEVERITIES].reverse()) {
+    const n = Math.max(0, Math.trunc(counts[severity] ?? 0));
+    total += n;
+    if (n > 0) {
+      parts.push(`${n} ${severity}`);
+    }
+  }
+  return { total, detail: parts.join(", ") };
+}
+
+export interface SeverityNode {
+  severity: Severity;
+  findings: ListedFinding[];
+}
+
+export interface GroupNode {
+  group: FindingGroup;
+  label: string;
+  count: number;
+  severities: SeverityNode[];
+}
+
+/** Findings of the view by group (Code, Dependencies), then by severity, worst first. */
+export function groupFindings(findings: ListedFinding[]): GroupNode[] {
+  return FINDING_GROUPS.map((group) => {
+    const inGroup = findings.filter(
+      (f) => (f.category === "dependency" ? "dependency" : "code") === group,
+    );
+    const severities = [...SEVERITIES]
+      .reverse()
+      .map((severity) => ({
+        severity,
+        findings: inGroup.filter(
+          (f) => ((SEVERITIES as readonly string[]).includes(f.severity ?? "") ? f.severity : "medium") === severity,
+        ),
+      }))
+      .filter((node) => node.findings.length > 0);
+    return {
+      group,
+      label: group === "dependency" ? "Dependencies" : "Code",
+      count: inGroup.length,
+      severities,
+    };
+  });
+}
+
+/** `app/db.py:42`, or the rule when the finding has no file. */
+export function findingLocation(finding: ListedFinding): string {
+  if (finding.file) {
+    return finding.line ? `${finding.file}:${finding.line}` : finding.file;
+  }
+  return finding.ruleId ?? "";
+}
+
+/**
+ * Link of a finding that the editor may open: only a page of the Controller server the
+ * extension is configured with (the server sends it, but the editor checks it).
+ */
+export function findingLink(url: string | null | undefined, controllerUrl: string): string | undefined {
+  if (!url || !controllerUrl) {
+    return undefined;
+  }
+  let base: string;
+  try {
+    base = validateServerUrl(controllerUrl);
+  } catch {
+    return undefined;
+  }
+  return url.startsWith(`${base}/ui/`) ? url : undefined;
+}
+
+/** Text shown as is in Markdown: special characters escaped, so no link, image nor HTML. */
+export function escapeMarkdown(text: string): string {
+  return text.replace(/([\\`*_{}[\]()#+\-.!|<>~])/g, "\\$1");
+}
+
+function codeBlock(text: string): string {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(Math.max(3, longest + 1));
+  return `${fence}\n${text}\n${fence}`;
+}
+
+/**
+ * Explanation of a finding in Markdown: severity, rule, CWE (link to MITRE), OWASP, why it
+ * matters, the excerpt, how to fix it. Its text is escaped; the only links are the CWE one
+ * (checked) and the page of the finding when `link` is given (checked by `findingLink`).
+ */
+export function findingMarkdown(finding: ListedFinding, link?: string): string {
+  const severity = finding.severity ?? "medium";
+  const head = [`**${severity[0].toUpperCase()}${severity.slice(1)}**`];
+  if (finding.ruleId) {
+    head.push(`\`${finding.ruleId.replace(/`/g, "")}\``);
+  }
+  if (finding.cwe && /^CWE-\d{1,6}$/.test(finding.cwe)) {
+    head.push(`[${finding.cwe}](https://cwe.mitre.org/data/definitions/${finding.cwe.slice(4)}.html)`);
+  }
+  if (finding.owasp) {
+    head.push(escapeMarkdown(finding.owasp));
+  }
+  const parts = [head.join(" \u00b7 "), `### ${escapeMarkdown(finding.title || finding.ruleId || "Finding")}`];
+  const where = findingLocation(finding);
+  if (where) {
+    parts.push(escapeMarkdown(where));
+  }
+  if (finding.description) {
+    parts.push(`**Why it matters**: ${escapeMarkdown(finding.description)}`);
+  }
+  if (finding.evidence) {
+    parts.push(`**Excerpt**\n\n${codeBlock(finding.evidence)}`);
+  }
+  if (finding.recommendation) {
+    parts.push(`**How to fix**: ${escapeMarkdown(finding.recommendation)}`);
+  }
+  if (link) {
+    parts.push(`[Open in Security Review](${link})`);
+  }
+  return parts.join("\n\n");
+}
+
+const RULE = /^[A-Za-z0-9._:-]{1,60}$/;
+
+/**
+ * Request sent to the coding agent to explain and fix a finding. Only checked ids, the rule,
+ * a checked path and the line go in: never the text of the finding (description, excerpt...),
+ * which could carry instructions for the agent; the agent reads it with the MCP server.
+ */
+export function buildFixPrompt(finding: ListedFinding, project: string): string {
+  const id = finding.id;
+  const report = finding.reportId;
+  if (!Number.isInteger(id) || !Number.isInteger(report) || (id as number) <= 0 || (report as number) <= 0) {
+    throw new Error("This finding has no id to hand to the agent");
+  }
+  const name = /^[A-Za-z0-9._-]{1,100}$/.test(project.trim())
+    ? project.trim()
+    : "the name of the repository";
+  const where: string[] = [];
+  if (finding.ruleId && RULE.test(finding.ruleId)) {
+    where.push(`rule \`${finding.ruleId}\``);
+  }
+  if (finding.file) {
+    try {
+      const line = Number.isInteger(finding.line) && (finding.line as number) > 0 ? ` line ${finding.line}` : "";
+      where.push(`\`${safeReviewPath(finding.file)}\`${line}`);
+    } catch {
+      // unsafe path: the agent finds the file in the report
+    }
+  }
+  return (
+    `Fix finding ${id} of report ${report} of project ${name}` +
+    `${where.length ? ` (${where.join(", ")})` : ""}: read it with \`get_security_report\` of the ` +
+    `Security Review MCP server (report ${report}), read the code, explain the issue to me, then ` +
+    "propose a minimal fix of the code. Do not change the status of the finding; once the fix is " +
+    "in, you may propose `fixed` with `propose_finding_status`."
   );
 }

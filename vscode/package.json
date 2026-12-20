@@ -113,7 +113,7 @@
         "securityReview.fallbackBranch": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Branch shown when the current branch has no report. Empty: default branch of the repository."
+          "markdownDescription": "Branch whose findings are shown when the current branch has no report (the status bar then names it). Empty: no fallback."
         },
         "securityReview.reviewOnCommit": {
           "type": "string",

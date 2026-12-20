@@ -47,7 +47,7 @@ class SecreviewConfigurable : BoundConfigurable("Security Review") {
             }
             row("Fallback branch:") {
                 textField().bindText(s::fallbackBranch).columns(COLUMNS_MEDIUM)
-                    .comment("Branch shown when the current branch has no report. Default: the default branch.")
+                    .comment("Branch whose findings are shown when the current branch has no report. Empty: no fallback.")
             }
             row("Review each commit:") {
                 comboBox(REVIEW_ON_COMMIT).bindItem({ s.reviewOnCommit }, { s.reviewOnCommit = it ?: "ask" })

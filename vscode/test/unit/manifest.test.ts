@@ -16,3 +16,11 @@ describe("marketplace icon", () => {
     assert.ok(ignore.includes(`!${manifest.icon}`));
   });
 });
+
+describe("fallbackBranch setting", () => {
+  it("is empty by default, meaning no fallback", () => {
+    const setting = manifest.contributes.configuration.properties["securityReview.fallbackBranch"];
+    assert.equal(setting.default, "");
+    assert.match(setting.markdownDescription, /Empty: no fallback\./);
+  });
+});

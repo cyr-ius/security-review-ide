@@ -20,10 +20,17 @@ import {
   compareVersions,
   formatStatus,
   isServerTooOld,
+  normalizeFallbackBranches,
   resolveLaunch,
   validateServerUrl,
   type ListedFinding,
 } from "../../src/core";
+
+describe("fallback branch list", () => {
+  it("normalizes comma-separated branches in preference order", () => {
+    assert.equal(normalizeFallbackBranches(" main, master ,,main "), "main,master");
+  });
+});
 
 describe("validateServerUrl", () => {
   it("accepts https and strips the web paths", () => {

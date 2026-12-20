@@ -106,6 +106,9 @@ data class ServerSettings(
 
 val SEVERITIES = listOf("info", "low", "medium", "high", "critical")
 
+fun normalizeFallbackBranches(input: String): String =
+    input.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(",")
+
 /** `initializationOptions` per the contract; empty values are omitted so the server defaults apply. */
 fun initializationOptions(s: ServerSettings): Map<String, Any> {
     val options = linkedMapOf<String, Any>()
@@ -114,7 +117,9 @@ fun initializationOptions(s: ServerSettings): Map<String, Any> {
     options["scanOnSave"] = s.scanOnSave
     options["minSeverity"] = if (s.minSeverity in SEVERITIES) s.minSeverity else "low"
     options["refreshMinutes"] = s.refreshMinutes.coerceIn(1, 1440)
-    if (s.fallbackBranch.isNotBlank()) options["fallbackBranch"] = s.fallbackBranch.trim()
+    normalizeFallbackBranches(s.fallbackBranch).takeIf { it.isNotEmpty() }?.let {
+        options["fallbackBranch"] = it
+    }
     return options
 }
 

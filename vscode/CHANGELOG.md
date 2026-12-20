@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.1](https://github.com/cyr-ius/security-review-ide/compare/security-review-vscode-v0.5.0...security-review-vscode-v0.5.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **vscode:** name the rule in the Fix with the agent quick fix ([214fbac](https://github.com/cyr-ius/security-review-ide/commit/214fbac29013234eca3e63679ea6f434be93e7d5))
+* **vscode:** name the rule in the Fix with the agent quick fix ([ef48dad](https://github.com/cyr-ius/security-review-ide/commit/ef48dad10d9ec7be8a8e5490232f8dd568fd0bf7))
+
 ## [0.5.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-vscode-v0.4.0...security-review-vscode-v0.5.0) (2026-12-20)
 
 

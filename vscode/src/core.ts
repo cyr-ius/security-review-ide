@@ -19,6 +19,11 @@ export interface Settings {
   serverPath: string;
 }
 
+/** Normalize a comma-separated fallback branch list for the server. */
+export function normalizeFallbackBranches(input: string): string {
+  return [...new Set(input.split(",").map((branch) => branch.trim()).filter(Boolean))].join(",");
+}
+
 /**
  * Validate a server URL like the Python client (`controller_endpoint`): http(s) only, no
  * credentials, plain HTTP only on loopback. Returns the normalized base URL (without the

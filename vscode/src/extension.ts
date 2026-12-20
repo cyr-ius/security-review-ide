@@ -34,6 +34,7 @@ import {
   groupFindings,
   isDependencyFile,
   isServerTooOld,
+  normalizeFallbackBranches,
   resolveLaunch,
   validateServerUrl,
 } from "./core";
@@ -74,7 +75,7 @@ function readSettings(): Settings {
       ? (minSeverity as Settings["minSeverity"])
       : "low",
     refreshMinutes: Math.max(1, cfg.get<number>("refreshMinutes", 10)),
-    fallbackBranch: cfg.get<string>("fallbackBranch", "").trim(),
+    fallbackBranch: normalizeFallbackBranches(cfg.get<string>("fallbackBranch", "")),
     serverPath: cfg.get<string>("serverPath", "").trim(),
   };
 }

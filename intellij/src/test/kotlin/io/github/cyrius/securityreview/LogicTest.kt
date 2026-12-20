@@ -10,6 +10,11 @@ import kotlin.test.assertTrue
 
 class LogicTest {
     @Test
+    fun fallbackBranchesAreNormalizedInPreferenceOrder() {
+        assertEquals("main,master", normalizeFallbackBranches(" main, master ,,main "))
+    }
+
+    @Test
     fun serverPathWins() {
         val cmd = ServerCommand.resolve(" /opt/ci ", "https://c.example", findOnPath = { "/usr/bin/x" })
         assertEquals(listOf("/opt/ci", "lsp"), cmd)

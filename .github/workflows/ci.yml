@@ -23,6 +23,8 @@ jobs:
         with:
           persist-credentials: false
       - run: scripts/check-server-version.sh
+      - name: Test server version script
+        run: bash tests/test-check-server-version.sh
 
   vscode:
     runs-on: ubuntu-latest

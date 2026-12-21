@@ -45,9 +45,9 @@ class SecreviewConfigurable : BoundConfigurable("Security Review") {
             row("Refresh every (minutes):") {
                 intTextField(1..1440).bindIntText(s::refreshMinutes)
             }
-            row("Fallback branch:") {
+            row("Base branches:") {
                 textField().bindText(s::fallbackBranch).columns(COLUMNS_MEDIUM)
-                    .comment("Comma-separated fallback branches in preference order (for example main,master). The first existing branch is used. Empty: no fallback.")
+                    .comment("Base branches to inherit findings from, comma separated, in order of preference; empty: detected from the git history.")
             }
             row("Review each commit:") {
                 comboBox(REVIEW_ON_COMMIT).bindItem({ s.reviewOnCommit }, { s.reviewOnCommit = it ?: "ask" })

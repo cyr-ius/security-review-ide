@@ -136,6 +136,16 @@ data class SecreviewStatus(
     val project: String? = null,
     val branch: String? = null,
     val shownBranch: String? = null,
+    /** Branch whose findings are inherited (null: none, or a server without it). */
+    val baseBranch: String? = null,
+    /** "auto" or "setting": how [baseBranch] was chosen. */
+    val baseSource: String? = null,
+    /** Shown findings that come from reports of other branches (null: server without it). */
+    val inheritedFindings: Int? = null,
+    /** Inherited findings that a later scan of the current branch no longer found. */
+    val fixedOnBranch: Int? = null,
+    /** Open findings of other branches that are not shown. */
+    val hiddenFindings: Int? = null,
     val findings: Int? = null,
     val gatePassed: Boolean? = null,
     val gateFailOn: String? = null,
@@ -168,6 +178,32 @@ data class SecreviewStatus(
     val otherBranch: String?
         get() = shownBranch?.takeIf { it != branch }
 
+    /** [baseBranch] when it is shown next to the current branch, else null. */
+    val inheritedBase: String?
+        get() = Findings.inheritedBase(branch, baseBranch)
+
+    /** Tooltip lines about the inherited findings (none for a server that does not send them). */
+    fun inheritanceLines(): List<String> = buildList {
+        val base = inheritedBase
+        val inherited = inheritedFindings?.takeIf { it > 0 } ?: 0
+        if (base != null && inherited > 0) {
+            val how = when (baseSource) {
+                "setting" -> " (from the fallbackBranch setting)"
+                "auto" -> " (detected from git history)"
+                else -> ""
+            }
+            add("$inherited finding${if (inherited > 1) "s" else ""} inherited from $base$how")
+        } else if (base != null) {
+            add("Base branch: $base")
+        }
+        fixedOnBranch?.takeIf { it > 0 }?.let {
+            add("$it probably fixed on ${branch ?: "this branch"} (no longer found by its last scan: propose them as fixed)")
+        }
+        hiddenFindings?.takeIf { it > 0 }?.let {
+            add("$it open finding${if (it > 1) "s" else ""} of other branches not shown")
+        }
+    }
+
     /** The text names [otherBranch], so that the count is not read as the current branch's. */
     fun text(): String {
         val code = summaryCode?.let { Findings.describe(it) }
@@ -178,7 +214,7 @@ data class SecreviewStatus(
             false -> " \u2717"
             null -> ""
         }
-        val from = otherBranch?.let { " ($it)" } ?: ""
+        val from = inheritedBase?.let { " (${Findings.branchLabel(branch, it)})" } ?: otherBranch?.let { " ($it)" } ?: ""
         val due = if (codebaseReviewDue == true) " \u00b7 review due" else ""
         return if (error != null) "secreview: !" else "secreview: $count$gate$from$due"
     }
@@ -187,6 +223,7 @@ data class SecreviewStatus(
         add("Security Review")
         project?.let { add("Project: $it") }
         branch?.let { add("Branch: $it") }
+        addAll(inheritanceLines())
         otherBranch?.let {
             add("No report for branch ${branch ?: "HEAD"}: findings shown from branch $it")
             add("Lines of files changed since that report are only weak warnings")
@@ -327,11 +364,23 @@ data class ListedFinding(
     val cwe: String? = null,
     val owasp: String? = null,
     val reportId: Int? = null,
+    /** Branch of its report (null: server without it). */
+    val branch: String? = null,
+    /** Its report is of another branch than the current one (not a report without branch). */
+    val inherited: Boolean = false,
+    /** Date of the scan of the current branch that no longer found it. */
+    val fixedOnBranchAt: String? = null,
 ) {
+    /** Marks of the view: inherited from another branch, probably fixed on this one. */
+    fun marks(): List<String> = buildList {
+        if (inherited) add(branch?.takeIf { it.isNotBlank() }?.let { "inherited from $it" } ?: "inherited")
+        if (!fixedOnBranchAt.isNullOrBlank()) add("probably fixed on this branch")
+    }
+
     /** `app/db.py:42`, or the rule when the finding has no file. */
     fun location(): String = file?.let { f -> line?.let { "$f:$it" } ?: f } ?: ruleId
 
-    override fun toString(): String = listOf(title.ifBlank { ruleId.ifBlank { "Finding" } }, location())
+    override fun toString(): String = (listOf(title.ifBlank { ruleId.ifBlank { "Finding" } }, location()) + marks())
         .filter { it.isNotBlank() }
         .joinToString(" \u2014 ")
 }
@@ -339,6 +388,14 @@ data class ListedFinding(
 /** Summary and view of the open findings: pure parts, shared with the VS Code extension. */
 object Findings {
     val SEVERITIES = listOf("critical", "high", "medium", "low", "info")
+
+    /** [baseBranch] when it differs from the current [branch], else null. */
+    fun inheritedBase(branch: String?, baseBranch: String?): String? =
+        if (!branch.isNullOrBlank() && !baseBranch.isNullOrBlank() && baseBranch != branch) baseBranch else null
+
+    /** `feat/x \u2190 dev` when the findings of a base branch are inherited, else the branch alone. */
+    fun branchLabel(branch: String?, baseBranch: String?): String =
+        inheritedBase(branch, baseBranch)?.let { "$branch \u2190 $it" } ?: branch.orEmpty()
 
     /** Total and `2 high, 6 medium` (worst first, zeros left out) of a group of the summary. */
     fun describe(counts: Map<String, Int>): Pair<Int, String> {
@@ -381,6 +438,7 @@ object Findings {
         append(head.joinToString(" \u00b7 "))
         append("<h3>${escapeHtml(f.title.ifBlank { f.ruleId.ifBlank { "Finding" } })}</h3>")
         f.location().takeIf { it.isNotBlank() }?.let { append("<p>${escapeHtml(it)}</p>") }
+        f.marks().takeIf { it.isNotEmpty() }?.let { append("<p><i>${escapeHtml(it.joinToString(" \u00b7 "))}</i></p>") }
         f.description?.let { append("<p><b>Why it matters</b>: ${escapeHtml(it)}</p>") }
         f.evidence?.let { append("<p><b>Excerpt</b></p><pre>${escapeHtml(it)}</pre>") }
         f.recommendation?.let { append("<p><b>How to fix</b>: ${escapeHtml(it)}</p>") }
@@ -439,6 +497,7 @@ object Findings {
             "${"#".repeat(titleLevel)} ${escapeMarkdown(f.title.ifBlank { f.ruleId.ifBlank { "Finding" } })}",
         )
         f.location().takeIf { it.isNotBlank() }?.let { parts.add(escapeMarkdown(it)) }
+        f.marks().takeIf { it.isNotEmpty() }?.let { parts.add("*${escapeMarkdown(it.joinToString(" \u00b7 "))}*") }
         f.description?.let { parts.add("**Why it matters**: ${escapeMarkdown(it)}") }
         f.evidence?.let { parts.add("**Excerpt**\n\n${codeBlock(it)}") }
         f.recommendation?.let { parts.add("**How to fix**: ${escapeMarkdown(it)}") }
@@ -456,6 +515,7 @@ object Findings {
         branch: String,
         date: java.time.Instant,
         controllerUrl: String,
+        baseBranch: String? = null,
     ): String {
         val cap = { s: String -> s.replaceFirstChar { it.uppercase() } }
         val groups = group(findings)
@@ -468,7 +528,7 @@ object Findings {
             "# Security Review report",
             "",
             "- Project: ${project.takeIf { it.isNotBlank() }?.let(::escapeMarkdown) ?: "(name of the repository)"}",
-            "- Branch: ${branch.takeIf { it.isNotBlank() }?.let(::escapeMarkdown) ?: "(current)"}",
+            "- Branch: ${branch.takeIf { it.isNotBlank() }?.let { escapeMarkdown(branchLabel(it, baseBranch)) } ?: "(current)"}",
             "- Date: $stamp UTC",
             "- Open findings: ${findings.size}",
             "",

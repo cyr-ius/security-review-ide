@@ -5,6 +5,7 @@ import {
   escapeMarkdown,
   findingMarkdown,
   findingsReport,
+  reportProject,
   describeCounts,
   findingLink,
   findingLocation,
@@ -408,5 +409,12 @@ describe("findings report", () => {
     assert.ok(report.includes("- Open findings: 0"));
     assert.ok(report.includes("(name of the repository)") && report.includes("(current)"));
     assert.ok(report.endsWith("No open finding.\n"));
+  });
+
+  it("names the project the server read, not only the setting", () => {
+    // Empty setting: the server read the project named after the repository
+    assert.equal(reportProject("hass-livebox-component", ""), "hass-livebox-component");
+    assert.equal(reportProject(null, "shop-api"), "shop-api");
+    assert.equal(reportProject("  ", "shop-api"), "shop-api");
   });
 });

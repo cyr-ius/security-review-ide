@@ -651,8 +651,16 @@ export function buildFixPrompt(finding: ListedFinding, project: string): string 
   );
 }
 
+/**
+ * Project named by the report: the one the language server read the findings of (the setting,
+ * else the name of the repository), the setting when the server did not say it.
+ */
+export function reportProject(listed: unknown, setting: string): string {
+  return typeof listed === "string" && listed.trim() ? listed.trim() : setting;
+}
+
 export interface ReportContext {
-  /** Project setting (empty: name of the repository). */
+  /** Project of the findings (empty: not known). */
   project: string;
   /** Branch whose findings are listed. */
   branch: string;

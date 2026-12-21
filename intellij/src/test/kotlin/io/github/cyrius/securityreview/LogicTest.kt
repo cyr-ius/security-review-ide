@@ -297,4 +297,12 @@ class LogicTest {
         assertTrue(report.contains("(name of the repository)") && report.contains("(current)"))
         assertTrue(report.endsWith("No open finding.\n"))
     }
+
+    @Test
+    fun reportNamesTheProjectTheServerRead() {
+        // Empty setting: the server read the project named after the repository
+        assertEquals("hass-livebox-component", Findings.reportProject("hass-livebox-component", ""))
+        assertEquals("shop-api", Findings.reportProject("", "shop-api"))
+        assertEquals("shop-api", Findings.reportProject("  ", "shop-api"))
+    }
 }

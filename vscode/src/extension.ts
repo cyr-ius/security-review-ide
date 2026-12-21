@@ -31,6 +31,7 @@ import {
   findingLocation,
   findingMarkdown,
   findingsReport,
+  reportProject,
   branchLabel,
   findingMarks,
   formatStatus,
@@ -455,8 +456,16 @@ class FindingsProvider implements vscode.TreeDataProvider<ViewNode> {
   findings: ListedFinding[] = [];
   branch = "";
   baseBranch: string | null = null;
+  /** Project the language server read the findings of (empty: not known yet). */
+  project = "";
 
-  update(findings: ListedFinding[], branch: string, baseBranch: string | null = null): void {
+  update(
+    findings: ListedFinding[],
+    branch: string,
+    baseBranch: string | null = null,
+    project = "",
+  ): void {
+    this.project = project;
     this.baseBranch = baseBranch;
     this.findings = findings;
     this.groups = groupFindings(findings);
@@ -530,6 +539,7 @@ class FindingsProvider implements vscode.TreeDataProvider<ViewNode> {
 async function loadFindings(languageClient: LanguageClient): Promise<void> {
   try {
     const listing = await languageClient.sendRequest<{
+      project?: string | null;
       shownBranch?: string | null;
       baseBranch?: string | null;
       findings?: ListedFinding[];
@@ -537,7 +547,7 @@ async function loadFindings(languageClient: LanguageClient): Promise<void> {
     const findings = Array.isArray(listing?.findings) ? listing.findings : [];
     const shown = listing?.shownBranch ?? "";
     const base = listing?.baseBranch ?? null;
-    findingsView.update(findings, shown, base);
+    findingsView.update(findings, shown, base, reportProject(listing?.project, ""));
     findingsTree.description = branchLabel(shown, base);
     await vscode.commands.executeCommand("setContext", "securityReview.findingsView", true);
   } catch (error) {
@@ -602,7 +612,7 @@ async function showReport(): Promise<void> {
   }
   const settings = readSettings();
   const content = findingsReport(findingsView.findings, {
-    project: settings.project,
+    project: reportProject(findingsView.project, settings.project),
     branch: findingsView.branch,
     baseBranch: findingsView.baseBranch,
     date: new Date(),

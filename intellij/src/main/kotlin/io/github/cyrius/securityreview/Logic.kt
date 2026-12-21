@@ -506,6 +506,12 @@ object Findings {
     }
 
     /**
+     * Project named by the report: the one the language server read the findings of (the
+     * setting, else the name of the repository), the setting when the server did not say it.
+     */
+    fun reportProject(listed: String, setting: String): String = listed.trim().ifBlank { setting }
+
+    /**
      * Report of the open findings in Markdown: project, branch, date (UTC), a summary by group and
      * severity, then the explanation of each finding, worst first. Same layout as the VS Code one.
      */

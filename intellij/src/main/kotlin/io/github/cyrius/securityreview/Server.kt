@@ -139,6 +139,10 @@ object StatusParser {
     fun shownBranch(json: JsonObject): String =
         json.get("shownBranch")?.takeIf { it.isJsonPrimitive }?.asString ?: ""
 
+    /** Project of the answer to `secreview/findings` (empty when not sent). */
+    fun listedProject(json: JsonObject): String =
+        json.get("project")?.takeIf { it.isJsonPrimitive }?.asString ?: ""
+
     /** Base branch of the answer to `secreview/findings` (empty when none or not sent). */
     fun baseBranch(json: JsonObject): String =
         json.get("baseBranch")?.takeIf { it.isJsonPrimitive }?.asString ?: ""

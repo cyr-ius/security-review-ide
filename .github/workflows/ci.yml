@@ -25,6 +25,8 @@ jobs:
       - run: scripts/check-server-version.sh
       - name: Test server version script
         run: bash tests/test-check-server-version.sh
+      - name: Test server version workflow helpers
+        run: bash tests/test-server-version-workflow.sh
 
   vscode:
     runs-on: ubuntu-latest

@@ -30,6 +30,7 @@ import {
   findingLink,
   findingLocation,
   findingMarkdown,
+  findingsReport,
   formatStatus,
   groupFindings,
   isDependencyFile,
@@ -410,6 +411,7 @@ async function showMenu(): Promise<void> {
     { label: "$(file-code) Security review of the current file", command: "securityReview.reviewFile" },
     { label: "$(package) Dependency review", command: "securityReview.reviewDependencies" },
     { label: "$(search) Review the whole codebase", command: "securityReview.reviewCodebase" },
+    { label: "$(file-text) Report of the findings", command: "securityReview.showReport" },
   ];
   const picked = await vscode.window.showQuickPick(items, { title: "Security Review" });
   if (picked) {
@@ -580,6 +582,26 @@ async function showFindingDetails(arg?: ViewNode | ListedFinding): Promise<void>
   await vscode.commands.executeCommand("markdown.showPreview", document.uri);
 }
 
+/**
+ * Report of the open findings of the view in a Markdown preview. The source is an untitled
+ * document: nothing is written to disk, the user saves it if they want to keep it.
+ */
+async function showReport(): Promise<void> {
+  if (!client) {
+    void vscode.window.showWarningMessage("Security Review: the server is not running.");
+    return;
+  }
+  const settings = readSettings();
+  const content = findingsReport(findingsView.findings, {
+    project: settings.project,
+    branch: findingsView.branch,
+    date: new Date(),
+    controllerUrl: settings.controllerUrl,
+  });
+  const document = await vscode.workspace.openTextDocument({ language: "markdown", content });
+  await vscode.commands.executeCommand("markdown.showPreview", document.uri);
+}
+
 /** Hand a finding to the coding agent, which explains it and proposes a fix. */
 async function fixFinding(arg?: ViewNode | ListedFinding): Promise<void> {
   const finding = findingOf(arg);
@@ -717,6 +739,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   register("securityReview.openListedFinding", openListedFinding);
   register("securityReview.showFindingDetails", showFindingDetails);
   register("securityReview.fixFinding", fixFinding);
+  register("securityReview.showReport", showReport);
   context.subscriptions.push(
     vscode.languages.registerCodeActionsProvider({ scheme: "file" }, new FixProvider(), {
       providedCodeActionKinds: [vscode.CodeActionKind.QuickFix],

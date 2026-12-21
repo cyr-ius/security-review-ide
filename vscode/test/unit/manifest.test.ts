@@ -58,7 +58,23 @@ describe("findings view", () => {
     assert.equal(view.id, "securityReview.findings");
     assert.equal(view.when, "securityReview.findingsView");
     const title = manifest.contributes.menus["view/title"].map((m: { command: string }) => m.command);
-    assert.deepEqual(title, ["securityReview.refresh", "securityReview.reviewDependencies"]);
+    assert.deepEqual(title, [
+      "securityReview.refresh",
+      "securityReview.reviewDependencies",
+      "securityReview.showReport",
+    ]);
+  });
+});
+
+describe("findings report", () => {
+  it("is a command with an icon, in the title bar of the view and in the palette", () => {
+    const command = manifest.contributes.commands.find(
+      (c: { command: string }) => c.command === "securityReview.showReport",
+    );
+    assert.ok(command);
+    assert.match(command.icon, /^\$\(.+\)$/);
+    const hidden = manifest.contributes.menus.commandPalette.map((m: { command: string }) => m.command);
+    assert.ok(!hidden.includes("securityReview.showReport"));
   });
 });
 

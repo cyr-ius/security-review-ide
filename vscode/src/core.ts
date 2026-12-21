@@ -566,3 +566,67 @@ export function buildFixPrompt(finding: ListedFinding, project: string): string 
     "in, you may propose `fixed` with `propose_finding_status`."
   );
 }
+
+export interface ReportContext {
+  /** Project setting (empty: name of the repository). */
+  project: string;
+  /** Branch whose findings are listed. */
+  branch: string;
+  /** Date of the report (written `YYYY-MM-DD HH:MM UTC`). */
+  date: Date;
+  /** Controller server, to keep only the links to its pages. */
+  controllerUrl: string;
+}
+
+/**
+ * Report of the open findings in Markdown: a summary by group and severity, then the explanation
+ * of each finding (`findingMarkdown`), worst first. The text of the findings is escaped.
+ */
+export function findingsReport(findings: ListedFinding[], context: ReportContext): string {
+  const groups = groupFindings(findings);
+  const severities = [...SEVERITIES].reverse();
+  const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+  const lines = [
+    "# Security Review report",
+    "",
+    `- Project: ${context.project ? escapeMarkdown(context.project) : "(name of the repository)"}`,
+    `- Branch: ${context.branch ? escapeMarkdown(context.branch) : "(current)"}`,
+    `- Date: ${context.date.toISOString().slice(0, 16).replace("T", " ")} UTC`,
+    `- Open findings: ${findings.length}`,
+    "",
+    "## Summary",
+    "",
+    `| Group | ${severities.map(cap).join(" | ")} | Total |`,
+    `|---|${severities.map(() => "---:").join("|")}|---:|`,
+  ];
+  for (const group of groups) {
+    const counts = severities.map(
+      (s) => group.severities.find((node) => node.severity === s)?.findings.length ?? 0,
+    );
+    lines.push(`| ${group.label} | ${counts.join(" | ")} | ${group.count} |`);
+  }
+  for (const group of groups) {
+    if (group.count === 0) {
+      continue;
+    }
+    lines.push("", `## ${group.label} (${group.count})`);
+    for (const node of group.severities) {
+      lines.push("", `### ${cap(node.severity)} (${node.findings.length})`);
+      for (const finding of node.findings) {
+        lines.push(
+          "",
+          findingMarkdown(finding, findingLink(finding.url, context.controllerUrl)).replace(
+            /^### /m,
+            "#### ",
+          ),
+          "",
+          "---",
+        );
+      }
+    }
+  }
+  if (findings.length === 0) {
+    lines.push("", "No open finding.");
+  }
+  return `${lines.join("\n")}\n`;
+}

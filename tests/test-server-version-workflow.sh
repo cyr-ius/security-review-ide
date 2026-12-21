@@ -14,9 +14,9 @@ case "$1 $2" in
   "pr list")
     case "$GH_MODE" in
       empty) printf '' ;;
-      open) printf '%s' '{"number":12,"url":"https://github.com/acme/repo/pull/12","state":"OPEN","merged":false,"baseRefName":"main"}' ;;
+      open) printf '%s' '{"number":12,"url":"https://github.com/acme/repo/pull/12","state":"OPEN","mergedAt":null,"baseRefName":"main"}' ;;
       closed) printf '%s' '{"number":13,"url":"https://github.com/acme/repo/pull/13","state":"CLOSED","merged":false,"baseRefName":"main"}' ;;
-      merged) printf '%s' '{"number":14,"url":"https://github.com/acme/repo/pull/14","state":"CLOSED","merged":true,"baseRefName":"main"}' ;;
+      merged) printf '%s' '{"number":14,"url":"https://github.com/acme/repo/pull/14","state":"CLOSED","mergedAt":"2026-12-21T00:00:00Z","baseRefName":"main"}' ;;
       wrong-base) printf '%s' '{"number":15,"url":"https://github.com/acme/repo/pull/15","state":"OPEN","merged":false,"baseRefName":"release"}' ;;
     esac ;;
   "pr reopen") exit 0 ;;

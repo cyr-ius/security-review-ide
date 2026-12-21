@@ -23,15 +23,15 @@ validate_existing_version_branch() {
 
 require_version_pr() {
   local branch="$1" version="$2" repository="$3"
-  local pr number state merged base url body
+  local pr number state merged_at base url body
 
   pr=$(gh pr list --repo "$repository" --head "$branch" --state all \
-    --json number,url,state,merged,baseRefName --jq '.[0] // empty')
+    --json number,url,state,mergedAt,baseRefName --jq '.[0] // empty')
 
   if [ -n "$pr" ]; then
     number=$(jq -r '.number' <<<"$pr")
     state=$(jq -r '.state' <<<"$pr")
-    merged=$(jq -r '.merged' <<<"$pr")
+    merged_at=$(jq -r '.mergedAt // empty' <<<"$pr")
     base=$(jq -r '.baseRefName' <<<"$pr")
     url=$(jq -r '.url' <<<"$pr")
 
@@ -39,7 +39,7 @@ require_version_pr() {
       echo "::error::Existing PR #$number targets $base instead of main; refusing to change it." >&2
       return 1
     fi
-    if [ "$merged" = "true" ]; then
+    if [ -n "$merged_at" ]; then
       echo "::error::PR #$number is already merged; no new PR will be created." >&2
       return 1
     fi

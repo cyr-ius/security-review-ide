@@ -19,6 +19,8 @@ import {
   buildReviewPrompt,
   commitFromReflog,
   compareVersions,
+  branchLabel,
+  findingMarks,
   formatStatus,
   isServerTooOld,
   normalizeFallbackBranches,
@@ -122,6 +124,53 @@ describe("formatStatus", () => {
     assert.equal(same.otherBranch, undefined);
     assert.ok(!same.text.includes("main"));
     assert.equal(formatStatus({ branch: "main", shownBranch: null }).otherBranch, undefined);
+  });
+});
+
+describe("inherited findings", () => {
+  it("shows the branch and its base in the text and the tooltip", () => {
+    const { text, tooltip, otherBranch } = formatStatus({
+      branch: "feat/x",
+      shownBranch: "feat/x",
+      baseBranch: "dev",
+      baseSource: "auto",
+      inheritedFindings: 4,
+      fixedOnBranch: 1,
+      hiddenFindings: 2,
+      findings: 5,
+    });
+    assert.equal(otherBranch, undefined);
+    assert.ok(text.includes("feat/x \u2190 dev"));
+    assert.ok(tooltip.includes("4 findings inherited from dev (detected from git history)"));
+    assert.ok(tooltip.some((l) => l.startsWith("1 probably fixed on feat/x")));
+    assert.ok(tooltip.includes("2 open findings of other branches not shown"));
+    const setting = formatStatus({ branch: "a", baseBranch: "dev", baseSource: "setting", inheritedFindings: 1 });
+    assert.ok(setting.tooltip.includes("1 finding inherited from dev (from the fallbackBranch setting)"));
+  });
+
+  it("is unchanged without base branch (older server) and on the base itself", () => {
+    const old = formatStatus({ branch: "feat/x", findings: 3 });
+    assert.ok(!old.text.includes("\u2190"));
+    assert.ok(!old.tooltip.some((l) => l.includes("inherited") || l.includes("not shown")));
+    const none = formatStatus({ branch: "dev", baseBranch: null, inheritedFindings: null, findings: 3 });
+    assert.ok(!none.text.includes("\u2190"));
+    assert.ok(!formatStatus({ branch: "dev", baseBranch: "dev" }).text.includes("\u2190"));
+    assert.equal(branchLabel("dev", "dev"), "dev");
+  });
+
+  it("names the base on a detached HEAD", () => {
+    const { text, otherBranch } = formatStatus({ branch: null, shownBranch: "dev", baseBranch: "dev" });
+    assert.equal(otherBranch, "dev");
+    assert.ok(text.includes("$(git-branch) dev") && !text.includes("\u2190"));
+  });
+
+  it("marks inherited and probably fixed findings", () => {
+    assert.deepEqual(findingMarks({}), []);
+    assert.deepEqual(findingMarks({ inherited: true, branch: "dev", fixedOnBranchAt: "2026-01-02" }), [
+      "inherited from dev",
+      "probably fixed on this branch",
+    ]);
+    assert.ok(findingMarkdown({ title: "t", inherited: true, branch: "de*v" }).includes("inherited from de\\*v"));
   });
 });
 

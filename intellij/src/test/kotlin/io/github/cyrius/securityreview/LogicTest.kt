@@ -91,6 +91,42 @@ class LogicTest {
     }
 
     @Test
+    fun statusShowsTheBaseBranchAndTheInheritedFindings() {
+        val s = SecreviewStatus(
+            branch = "feat/x", shownBranch = "feat/x", baseBranch = "dev", baseSource = "auto",
+            inheritedFindings = 4, fixedOnBranch = 1, hiddenFindings = 2, findings = 5,
+        )
+        assertNull(s.otherBranch)
+        assertEquals("secreview: 5 (feat/x \u2190 dev)", s.text())
+        val tooltip = s.tooltip()
+        assertTrue(tooltip.contains("4 findings inherited from dev (detected from git history)"))
+        assertTrue(tooltip.contains("1 probably fixed on feat/x"))
+        assertTrue(tooltip.contains("2 open findings of other branches not shown"))
+        assertTrue(s.copy(baseSource = "setting", inheritedFindings = 1).tooltip().contains("1 finding inherited from dev (from the fallbackBranch setting)"))
+        // older server: fields absent
+        val old = SecreviewStatus(branch = "feat/x", findings = 3)
+        assertEquals("secreview: 3", old.text())
+        assertTrue(old.inheritanceLines().isEmpty())
+        assertEquals("secreview: 3", SecreviewStatus(branch = "dev", baseBranch = "dev", findings = 3).text())
+        // detached HEAD: the shown branch is the base
+        val detached = SecreviewStatus(branch = null, shownBranch = "dev", baseBranch = "dev", findings = 3)
+        assertEquals("secreview: 3 (dev)", detached.text())
+        assertEquals("feat/x \u2190 dev", Findings.branchLabel("feat/x", "dev"))
+        assertEquals("dev", Findings.branchLabel("dev", null))
+    }
+
+    @Test
+    fun inheritedFindingsAreMarked() {
+        val plain = ListedFinding(title = "t", file = "a.py", line = 1)
+        assertTrue(plain.marks().isEmpty())
+        assertEquals("t \u2014 a.py:1", plain.toString())
+        val inherited = plain.copy(inherited = true, branch = "dev", fixedOnBranchAt = "2026-01-02")
+        assertEquals(listOf("inherited from dev", "probably fixed on this branch"), inherited.marks())
+        assertTrue(inherited.toString().endsWith("inherited from dev \u2014 probably fixed on this branch"))
+        assertTrue(Findings.detailsMarkdown(inherited.copy(branch = "de*v"), null).contains("inherited from de\\*v"))
+    }
+
+    @Test
     fun commitFromReflogKeepsOnlyCommits() {
         val line = { message: String -> "${"a".repeat(40)} ${"b".repeat(40)} Dev <d@example.com> 1 +0100\t$message" }
         for (message in listOf("commit: x", "commit (amend): x", "commit (initial): x", "commit (merge): x")) {

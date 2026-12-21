@@ -115,6 +115,16 @@ export interface Status {
   project?: string;
   branch?: string | null;
   shownBranch?: string | null;
+  /** Branch whose findings are inherited (absent: older server, null: none). */
+  baseBranch?: string | null;
+  /** How the base branch was chosen (absent: older server). */
+  baseSource?: "auto" | "setting" | null;
+  /** Shown findings that come from reports of other branches (absent: older server). */
+  inheritedFindings?: number | null;
+  /** Inherited findings that a later scan of the current branch no longer found. */
+  fixedOnBranch?: number | null;
+  /** Open findings of other branches that are not shown. */
+  hiddenFindings?: number | null;
   findings?: number;
   gate?: { passed: boolean; failOn?: string; blocking?: number } | null;
   authenticated?: boolean;
@@ -152,6 +162,64 @@ export function otherShownBranch(status: Status): string | undefined {
     : undefined;
 }
 
+/** Base branch to show next to the current one, undefined when there is none to show. */
+export function inheritedBase(branch?: string | null, baseBranch?: string | null): string | undefined {
+  return branch && baseBranch && baseBranch !== branch ? baseBranch : undefined;
+}
+
+/** `feat/x \u2190 dev` when the findings of a base branch are inherited, else the branch alone. */
+export function branchLabel(branch?: string | null, baseBranch?: string | null): string {
+  const base = inheritedBase(branch, baseBranch);
+  return base ? `${branch} \u2190 ${base}` : (branch ?? "");
+}
+
+function count(n: number | null | undefined): number {
+  return typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
+}
+
+/** Tooltip lines about the inherited findings (none for a server that does not send them). */
+export function inheritanceLines(status: Status): string[] {
+  const lines: string[] = [];
+  const base = inheritedBase(status.branch, status.baseBranch);
+  const inherited = count(status.inheritedFindings);
+  if (base && inherited > 0) {
+    const how =
+      status.baseSource === "setting"
+        ? "from the fallbackBranch setting"
+        : status.baseSource === "auto"
+          ? "detected from git history"
+          : undefined;
+    lines.push(
+      `${inherited} finding${inherited > 1 ? "s" : ""} inherited from ${base}${how ? ` (${how})` : ""}`,
+    );
+  } else if (base) {
+    lines.push(`Base branch: ${base}`);
+  }
+  const fixed = count(status.fixedOnBranch);
+  if (fixed > 0) {
+    lines.push(
+      `${fixed} probably fixed on ${status.branch ?? "this branch"} (no longer found by its last scan: propose them as fixed)`,
+    );
+  }
+  const hidden = count(status.hiddenFindings);
+  if (hidden > 0) {
+    lines.push(`${hidden} open finding${hidden > 1 ? "s" : ""} of other branches not shown`);
+  }
+  return lines;
+}
+
+/** Marks of a finding of the view: inherited from another branch, probably fixed here. */
+export function findingMarks(finding: ListedFinding): string[] {
+  const marks: string[] = [];
+  if (finding.inherited) {
+    marks.push(finding.branch ? `inherited from ${finding.branch}` : "inherited");
+  }
+  if (finding.fixedOnBranchAt) {
+    marks.push("probably fixed on this branch");
+  }
+  return marks;
+}
+
 /**
  * Status bar text and tooltip lines for a `secreview/status` notification. `otherBranch` is
  * set when the findings come from another branch than the current one: the text names it, so
@@ -171,7 +239,12 @@ export function formatStatus(status: Status): {
     gate = status.gate.passed ? " \u2713" : ` \u2717 ${status.gate.blocking ?? 0}`;
   }
   const otherBranch = otherShownBranch(status);
-  const from = otherBranch ? ` $(git-branch) ${otherBranch}` : "";
+  const base = inheritedBase(status.branch, status.baseBranch);
+  const from = base
+    ? ` $(git-branch) ${branchLabel(status.branch, base)}`
+    : otherBranch
+      ? ` $(git-branch) ${otherBranch}`
+      : "";
   const due = codebaseReviewLine(status);
   const text =
     `$(shield) secreview: ${count}${gate}${from}${due ? " $(search) review due" : ""}` +
@@ -187,6 +260,7 @@ export function formatStatus(status: Status): {
   if (due) {
     tooltip.push(`${due}: click, then "Review the whole codebase"`);
   }
+  tooltip.push(...inheritanceLines(status));
   if (otherBranch) {
     tooltip.push(
       `No report for branch ${status.branch ?? "HEAD"}: findings shown from branch ${otherBranch}.`,
@@ -392,6 +466,12 @@ export interface ListedFinding {
   cwe?: string | null;
   owasp?: string | null;
   reportId?: number | null;
+  /** Branch of its report (absent: older server). */
+  branch?: string | null;
+  /** Its report is of another branch than the current one (not a report without branch). */
+  inherited?: boolean;
+  /** Date of the scan of the current branch that no longer found it. */
+  fixedOnBranchAt?: string | null;
 }
 
 /** Total and `2 high, 6 medium` (worst first, zeros left out) of a group of the summary. */
@@ -505,6 +585,10 @@ export function findingMarkdown(finding: ListedFinding, link?: string): string {
   if (where) {
     parts.push(escapeMarkdown(where));
   }
+  const marks = findingMarks(finding);
+  if (marks.length) {
+    parts.push(`*${escapeMarkdown(marks.join(" \u00b7 "))}*`);
+  }
   if (finding.description) {
     parts.push(`**Why it matters**: ${escapeMarkdown(finding.description)}`);
   }
@@ -572,6 +656,8 @@ export interface ReportContext {
   project: string;
   /** Branch whose findings are listed. */
   branch: string;
+  /** Base branch whose findings are inherited (absent: none). */
+  baseBranch?: string | null;
   /** Date of the report (written `YYYY-MM-DD HH:MM UTC`). */
   date: Date;
   /** Controller server, to keep only the links to its pages. */
@@ -590,7 +676,7 @@ export function findingsReport(findings: ListedFinding[], context: ReportContext
     "# Security Review report",
     "",
     `- Project: ${context.project ? escapeMarkdown(context.project) : "(name of the repository)"}`,
-    `- Branch: ${context.branch ? escapeMarkdown(context.branch) : "(current)"}`,
+    `- Branch: ${context.branch ? escapeMarkdown(branchLabel(context.branch, context.baseBranch)) : "(current)"}`,
     `- Date: ${context.date.toISOString().slice(0, 16).replace("T", " ")} UTC`,
     `- Open findings: ${findings.length}`,
     "",

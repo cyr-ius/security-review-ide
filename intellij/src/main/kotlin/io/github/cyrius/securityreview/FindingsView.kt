@@ -45,6 +45,11 @@ class FindingsService(private val project: Project) {
     var shownBranch: String = ""
         private set
 
+    /** Base branch whose findings are inherited (empty: none). */
+    @Volatile
+    var baseBranch: String = ""
+        private set
+
     /** Finding selected in the tool window, for its Fix with the Agent button. */
     @Volatile
     var selected: ListedFinding? = null
@@ -62,6 +67,7 @@ class FindingsService(private val project: Project) {
             api.findings().thenAccept { json ->
                 findings = StatusParser.findings(json)
                 shownBranch = StatusParser.shownBranch(json)
+                baseBranch = StatusParser.baseBranch(json)
                 val current = synchronized(listeners) { listeners.toList() }
                 ApplicationManager.getApplication().invokeLater { current.forEach { it() } }
             }.exceptionally {
@@ -119,6 +125,7 @@ class FindingsToolWindowFactory : ToolWindowFactory, DumbAware {
         panel.setContent(splitter)
 
         val service = FindingsService.getInstance(project)
+        var content: com.intellij.ui.content.Content? = null
         fun rebuild() {
             root.removeAllChildren()
             for ((label, severities) in Findings.group(service.findings)) {
@@ -131,6 +138,7 @@ class FindingsToolWindowFactory : ToolWindowFactory, DumbAware {
                 root.add(groupNode)
             }
             model.reload()
+            content?.displayName = Findings.branchLabel(service.shownBranch, service.baseBranch)
             for (i in 0 until root.childCount) tree.expandPath(TreePath(arrayOf(root, root.getChildAt(i))))
         }
         service.onChange(::rebuild)
@@ -161,7 +169,10 @@ class FindingsToolWindowFactory : ToolWindowFactory, DumbAware {
             }
         })
 
-        toolWindow.contentManager.addContent(ContentFactory.getInstance().createContent(panel, "", false))
+        val created = ContentFactory.getInstance().createContent(panel, "", false)
+        content = created
+        toolWindow.contentManager.addContent(created)
+        created.displayName = Findings.branchLabel(service.shownBranch, service.baseBranch)
         service.load()
     }
 
@@ -239,6 +250,7 @@ class ShowReportAction : AnAction() {
             service.shownBranch,
             java.time.Instant.now(),
             settings.controllerUrl,
+            service.baseBranch.ifBlank { null },
         )
         val file = com.intellij.testFramework.LightVirtualFile(REPORT_FILE_NAME, content)
         com.intellij.openapi.fileEditor.FileEditorManager.getInstance(project).openFile(file, true)

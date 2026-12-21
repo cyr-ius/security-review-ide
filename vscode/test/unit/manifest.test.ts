@@ -23,8 +23,8 @@ describe("fallbackBranch setting", () => {
   it("supports an ordered comma-separated list and is empty by default", () => {
     const setting = manifest.contributes.configuration.properties["securityReview.fallbackBranch"];
     assert.equal(setting.default, "");
-    assert.match(setting.markdownDescription, /Comma-separated fallback branches/);
-    assert.match(setting.markdownDescription, /Empty: no fallback\./);
+    assert.match(setting.markdownDescription, /Base branches to inherit findings from, comma separated/);
+    assert.match(setting.markdownDescription, /empty: detected from the git history\./);
   });
 });
 

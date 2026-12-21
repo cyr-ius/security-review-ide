@@ -31,6 +31,8 @@ import {
   findingLocation,
   findingMarkdown,
   findingsReport,
+  branchLabel,
+  findingMarks,
   formatStatus,
   groupFindings,
   isDependencyFile,
@@ -452,8 +454,10 @@ class FindingsProvider implements vscode.TreeDataProvider<ViewNode> {
   private groups: GroupNode[] = [];
   findings: ListedFinding[] = [];
   branch = "";
+  baseBranch: string | null = null;
 
-  update(findings: ListedFinding[], branch: string): void {
+  update(findings: ListedFinding[], branch: string, baseBranch: string | null = null): void {
+    this.baseBranch = baseBranch;
     this.findings = findings;
     this.groups = groupFindings(findings);
     this.branch = branch;
@@ -501,7 +505,9 @@ class FindingsProvider implements vscode.TreeDataProvider<ViewNode> {
     }
     const finding = element.finding;
     const item = new vscode.TreeItem(finding.title || finding.ruleId || "Finding");
-    item.description = findingLocation(finding);
+    item.description = [findingLocation(finding), ...findingMarks(finding)]
+      .filter(Boolean)
+      .join(" \u00b7 ");
     // Text of the finding escaped; no command link, no HTML
     const tooltip = new vscode.MarkdownString(
       findingMarkdown(finding, findingLink(finding.url, readSettings().controllerUrl)),
@@ -525,11 +531,14 @@ async function loadFindings(languageClient: LanguageClient): Promise<void> {
   try {
     const listing = await languageClient.sendRequest<{
       shownBranch?: string | null;
+      baseBranch?: string | null;
       findings?: ListedFinding[];
     }>("secreview/findings");
     const findings = Array.isArray(listing?.findings) ? listing.findings : [];
-    findingsView.update(findings, listing?.shownBranch ?? "");
-    findingsTree.description = listing?.shownBranch ?? "";
+    const shown = listing?.shownBranch ?? "";
+    const base = listing?.baseBranch ?? null;
+    findingsView.update(findings, shown, base);
+    findingsTree.description = branchLabel(shown, base);
     await vscode.commands.executeCommand("setContext", "securityReview.findingsView", true);
   } catch (error) {
     output.info(`Findings view unavailable (security-review-ci 14.5.0 or later): ${String(error)}`);
@@ -595,6 +604,7 @@ async function showReport(): Promise<void> {
   const content = findingsReport(findingsView.findings, {
     project: settings.project,
     branch: findingsView.branch,
+    baseBranch: findingsView.baseBranch,
     date: new Date(),
     controllerUrl: settings.controllerUrl,
   });

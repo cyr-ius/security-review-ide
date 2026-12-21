@@ -107,6 +107,11 @@ object StatusParser {
             project = str(json, "project"),
             branch = str(json, "branch"),
             shownBranch = str(json, "shownBranch"),
+            baseBranch = str(json, "baseBranch"),
+            baseSource = str(json, "baseSource"),
+            inheritedFindings = int(json, "inheritedFindings"),
+            fixedOnBranch = int(json, "fixedOnBranch"),
+            hiddenFindings = int(json, "hiddenFindings"),
             findings = int(json, "findings"),
             gatePassed = gate?.let { bool(it, "passed") },
             gateFailOn = gate?.let { str(it, "failOn") },
@@ -134,6 +139,10 @@ object StatusParser {
     fun shownBranch(json: JsonObject): String =
         json.get("shownBranch")?.takeIf { it.isJsonPrimitive }?.asString ?: ""
 
+    /** Base branch of the answer to `secreview/findings` (empty when none or not sent). */
+    fun baseBranch(json: JsonObject): String =
+        json.get("baseBranch")?.takeIf { it.isJsonPrimitive }?.asString ?: ""
+
     /** Findings of the answer to `secreview/findings`. */
     fun findings(json: JsonObject): List<ListedFinding> {
         fun str(o: JsonObject, k: String) = o.get(k)?.takeIf { it.isJsonPrimitive }?.asString
@@ -156,6 +165,9 @@ object StatusParser {
                 cwe = str(o, "cwe"),
                 owasp = str(o, "owasp"),
                 reportId = int(o, "reportId"),
+                branch = str(o, "branch"),
+                inherited = o.get("inherited")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean ?: false,
+                fixedOnBranchAt = str(o, "fixedOnBranchAt"),
             )
         }
     }

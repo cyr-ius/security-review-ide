@@ -238,7 +238,7 @@
         "securityReview.fallbackBranch": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Comma-separated fallback branches, in preference order (for example `main,master`). The first branch that exists is used when the current branch has no report (the status bar then names it). Empty: no fallback."
+          "markdownDescription": "Base branches to inherit findings from, comma separated, in order of preference; empty: detected from the git history."
         },
         "securityReview.reviewOnCommit": {
           "type": "string",

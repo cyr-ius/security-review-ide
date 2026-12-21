@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-vscode-v0.6.0...security-review-vscode-v0.7.0) (2026-12-21)
+
+
+### Features
+
+* **vscode,intellij:** findings report ([a0ed425](https://github.com/cyr-ius/security-review-ide/commit/a0ed425cebdd0fd99df4aa74966ee9a529a9e31e))
+* **vscode:** findings report in a Markdown preview ([87f465e](https://github.com/cyr-ius/security-review-ide/commit/87f465ec87141b9bb5a9456c5d5dbfa7231bc9a8))
+
 ## [0.6.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-vscode-v0.5.1...security-review-vscode-v0.6.0) (2026-12-20)
 
 

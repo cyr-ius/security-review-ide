@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-intellij-v0.6.0...security-review-intellij-v0.7.0) (2026-12-21)
+
+
+### Features
+
+* **intellij:** findings report in an editor tab ([ba272c9](https://github.com/cyr-ius/security-review-ide/commit/ba272c9687b8f807dff76ceb79c41dbe816afb3e))
+* **vscode,intellij:** findings report ([a0ed425](https://github.com/cyr-ius/security-review-ide/commit/a0ed425cebdd0fd99df4aa74966ee9a529a9e31e))
+
 ## [0.6.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-intellij-v0.5.0...security-review-intellij-v0.6.0) (2026-12-20)
 
 

@@ -80,66 +80,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state all \
-            --json number,url,state,merged,baseRefName --jq '.[0] // empty')
-
-          if [ -n "$pr" ]; then
-            number=$(jq -r '.number' <<<"$pr")
-            state=$(jq -r '.state' <<<"$pr")
-            merged=$(jq -r '.merged' <<<"$pr")
-            base=$(jq -r '.baseRefName' <<<"$pr")
-            url=$(jq -r '.url' <<<"$pr")
-            if [ "$base" != "main" ]; then
-              echo "::error::Existing PR #$number targets $base instead of main; refusing to change it."
-              exit 1
-            fi
-            if [ "$merged" = "true" ]; then
-              echo "::error::PR #$number is already merged; no new PR will be created."
-              exit 1
-            elif [ "$state" = "CLOSED" ]; then
-              gh pr reopen "$number" --repo "$GITHUB_REPOSITORY"
-            fi
-          else
-            body=$(cat <<'EOF'
-Raises `MIN_SERVER_VERSION` of both extensions to [security-review-ci $VERSION](https://pypi.org/project/security-review-ci/$VERSION/).
-
-The version is checked against PyPI before the branch is created. Both editor extensions are updated together.
-EOF
-            )
-            body=${body//\$VERSION/$VERSION}
-            url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
-              --title "feat: require security-review-ci $VERSION" --body "$body")
-            number=$(gh pr view "$url" --repo "$GITHUB_REPOSITORY" --json number --jq '.number')
-          fi
-
-          echo "number=$number" >> "$GITHUB_OUTPUT"
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "Pull request: $url"
+          source scripts/server-version-workflow.sh
+          result=$(require_version_pr "$BRANCH" "$VERSION" "$GITHUB_REPOSITORY")
+          echo "$result" >> "$GITHUB_OUTPUT"
+          echo "Pull request: $(sed -n 's/^url=//p' <<<"$result")"
 
       - name: Run and wait for CI
         env:
           PR_NUMBER: ${{ steps.pr.outputs.number }}
         run: |
           set -euo pipefail
-          started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
-
-          run_id=""
-          for attempt in $(seq 1 60); do
-            run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml \
-              --branch "$BRANCH" --event workflow_dispatch --limit 10 \
-              --json databaseId,createdAt --jq \
-              "[.[] | select(.createdAt >= \"$started_at\")] | .[0].databaseId // empty")
-            if [ -n "$run_id" ]; then
-              break
-            fi
-            sleep 5
-          done
-
-          if [ -z "$run_id" ]; then
-            echo "::error::CI run was dispatched but could not be found."
-            exit 1
-          fi
-
-          echo "Waiting for CI run $run_id (PR #$PR_NUMBER)"
-          timeout 30m gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --interval 5 --exit-status
+          source scripts/server-version-workflow.sh
+          wait_for_version_pr_ci "$BRANCH" "$GITHUB_REPOSITORY" "$PR_NUMBER"

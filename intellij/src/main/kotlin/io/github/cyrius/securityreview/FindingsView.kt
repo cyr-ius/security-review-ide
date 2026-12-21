@@ -50,6 +50,11 @@ class FindingsService(private val project: Project) {
     var baseBranch: String = ""
         private set
 
+    /** Project the language server read the findings of (empty: not sent). */
+    @Volatile
+    var listedProject: String = ""
+        private set
+
     /** Finding selected in the tool window, for its Fix with the Agent button. */
     @Volatile
     var selected: ListedFinding? = null
@@ -68,6 +73,7 @@ class FindingsService(private val project: Project) {
                 findings = StatusParser.findings(json)
                 shownBranch = StatusParser.shownBranch(json)
                 baseBranch = StatusParser.baseBranch(json)
+                listedProject = StatusParser.listedProject(json)
                 val current = synchronized(listeners) { listeners.toList() }
                 ApplicationManager.getApplication().invokeLater { current.forEach { it() } }
             }.exceptionally {
@@ -246,7 +252,7 @@ class ShowReportAction : AnAction() {
         val settings = SecreviewSettings.getInstance().state
         val content = Findings.report(
             service.findings,
-            settings.project,
+            Findings.reportProject(service.listedProject, settings.project),
             service.shownBranch,
             java.time.Instant.now(),
             settings.controllerUrl,

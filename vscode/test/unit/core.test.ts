@@ -94,11 +94,20 @@ describe("versions", () => {
     assert.ok(compareVersions("9.0.0", "14.1.0") < 0);
     assert.ok(compareVersions("v15.0.0-rc1", "14.9.9") > 0);
   });
-  it("flags an old or unknown server", () => {
-    assert.ok(isServerTooOld("13.0.0"));
+  it("flags versions relative to the minimum server version", () => {
+    const [major, minor, patch] = MIN_SERVER_VERSION.split(".").map(Number);
+    const previous =
+      patch > 0
+        ? `${major}.${minor}.${patch - 1}`
+        : minor > 0
+          ? `${major}.${minor - 1}.999`
+          : `${major - 1}.999.999`;
+    const next = `${major}.${minor}.${patch + 1}`;
+
+    assert.ok(isServerTooOld(previous));
     assert.ok(isServerTooOld(undefined));
     assert.ok(!isServerTooOld(MIN_SERVER_VERSION));
-    assert.ok(isServerTooOld("14.2.2"));
+    assert.ok(!isServerTooOld(next));
   });
 });
 

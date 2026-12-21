@@ -99,6 +99,11 @@
         "command": "securityReview.fixFinding",
         "title": "Security Review: Fix with the agent",
         "icon": "$(sparkle)"
+      },
+      {
+        "command": "securityReview.showReport",
+        "title": "Security Review: Report of the findings",
+        "icon": "$(file-text)"
       }
     ],
     "menus": {
@@ -136,6 +141,11 @@
           "command": "securityReview.reviewDependencies",
           "when": "view == securityReview.findings",
           "group": "navigation@2"
+        },
+        {
+          "command": "securityReview.showReport",
+          "when": "view == securityReview.findings",
+          "group": "navigation@3"
         }
       ],
       "commandPalette": [

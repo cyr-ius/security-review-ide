@@ -130,6 +130,10 @@ object StatusParser {
         }.toMap()
     }
 
+    /** Branch whose findings `secreview/findings` lists (empty when the server does not send it). */
+    fun shownBranch(json: JsonObject): String =
+        json.get("shownBranch")?.takeIf { it.isJsonPrimitive }?.asString ?: ""
+
     /** Findings of the answer to `secreview/findings`. */
     fun findings(json: JsonObject): List<ListedFinding> {
         fun str(o: JsonObject, k: String) = o.get(k)?.takeIf { it.isJsonPrimitive }?.asString

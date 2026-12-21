@@ -4,6 +4,7 @@ import {
   fixActionTitle,
   escapeMarkdown,
   findingMarkdown,
+  findingsReport,
   describeCounts,
   findingLink,
   findingLocation,
@@ -317,5 +318,46 @@ describe("explanation and fix of a finding", () => {
     assert.equal(fixActionTitle({ ruleId: "CWE-362" } as ListedFinding), "Fix CWE-362 with the agent");
     assert.equal(fixActionTitle({ ruleId: "x y" } as ListedFinding), "Fix with the agent");
     assert.equal(fixActionTitle({} as ListedFinding), "Fix with the agent");
+  });
+});
+
+describe("findings report", () => {
+  const context = {
+    project: "shop-api",
+    branch: "main",
+    date: new Date("2026-12-21T09:30:12Z"),
+    controllerUrl: "https://sr.example.com",
+  };
+  const findings: ListedFinding[] = [
+    { title: "SQL injection", severity: "critical", ruleId: "PY-001", file: "db.py", line: 4, url: "https://sr.example.com/ui/findings/1" },
+    { title: "Weak hash <b>md5</b>", severity: "medium", ruleId: "PY-020", file: "auth.py", url: "https://evil.example/ui/x" },
+    { title: "lodash 4.17.0", severity: "high", category: "dependency", file: "package.json" },
+  ];
+
+  it("summarizes by group and severity, then explains each finding worst first", () => {
+    const report = findingsReport(findings, context);
+    assert.ok(report.startsWith("# Security Review report\n"));
+    assert.ok(report.includes("- Project: shop\\-api\n- Branch: main\n- Date: 2026-12-21 09:30 UTC\n- Open findings: 3"));
+    assert.ok(report.includes("| Group | Critical | High | Medium | Low | Info | Total |"));
+    assert.ok(report.includes("| Code | 1 | 0 | 1 | 0 | 0 | 2 |"));
+    assert.ok(report.includes("| Dependencies | 0 | 1 | 0 | 0 | 0 | 1 |"));
+    assert.ok(report.indexOf("#### SQL injection") < report.indexOf("#### Weak hash"));
+    assert.ok(report.indexOf("## Code (2)") < report.indexOf("## Dependencies (1)"));
+    assert.ok(report.includes("### Critical (1)"));
+    assert.ok(report.endsWith("---\n"));
+  });
+
+  it("escapes the text and keeps only the links to the configured Controller", () => {
+    const report = findingsReport(findings, context);
+    assert.ok(!report.includes("<b>"));
+    assert.ok(report.includes("(https://sr.example.com/ui/findings/1)"));
+    assert.ok(!report.includes("evil.example"));
+  });
+
+  it("says when there is no open finding", () => {
+    const report = findingsReport([], { ...context, project: "", branch: "" });
+    assert.ok(report.includes("- Open findings: 0"));
+    assert.ok(report.includes("(name of the repository)") && report.includes("(current)"));
+    assert.ok(report.endsWith("No open finding.\n"));
   });
 });

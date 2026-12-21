@@ -18,6 +18,7 @@ describe("Security Review extension", () => {
       "securityReview.openListedFinding",
       "securityReview.showFindingDetails",
       "securityReview.fixFinding",
+      "securityReview.showReport",
     ]) {
       assert.ok(commands.includes(id), id);
     }

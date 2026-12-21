@@ -52,20 +52,9 @@ jobs:
             git fetch origin "$BRANCH"
             remote_ref="refs/remotes/origin/$BRANCH"
 
-            # Only reuse a branch whose complete PR diff is limited to the two version files.
-            changed_files=$(git diff --name-only "origin/main...$remote_ref" | LC_ALL=C sort)
-            expected_files=$(printf '%s\n' "${files[@]}" | LC_ALL=C sort)
-            if [ "$changed_files" != "$expected_files" ]; then
-              echo "::error::Branch $BRANCH contains changes beyond the expected version files; refusing to reuse it."
-              exit 1
-            fi
-
-            # Never overwrite human commits. Reuse only when both version files exactly match
-            # the version change generated from the current main branch.
-            if ! git diff --quiet "$remote_ref" -- "${files[@]}"; then
-              echo "::error::Branch $BRANCH has different version values; refusing to overwrite it."
-              exit 1
-            fi
+            # Never overwrite a branch containing unrelated or divergent changes.
+            source scripts/server-version-workflow.sh
+            validate_existing_version_branch "$remote_ref"
             echo "Reusing existing branch $BRANCH without modifying its commits."
           else
             git switch -c "$BRANCH"

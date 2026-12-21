@@ -34,15 +34,19 @@ current() {
 
 published() {
   local status
-  if ! status=$(curl --fail --silent --show-error --location \
+  if ! status=$(curl --silent --show-error --location \
     --retry 3 --retry-all-errors --connect-timeout 10 --max-time 30 \
     -o /dev/null -w '%{http_code}' \
     "https://pypi.org/pypi/security-review-ci/$1/json"); then
     echo "::error::Could not verify security-review-ci $1 on PyPI; check network availability and retry" >&2
     return 1
   fi
+  if [ "$status" = "404" ]; then
+    echo "::error::security-review-ci $1 is not published on PyPI (HTTP 404): release the server first" >&2
+    return 1
+  fi
   if [ "$status" != "200" ]; then
-    echo "::error::security-review-ci $1 is not published on PyPI (HTTP ${status}): release the server first" >&2
+    echo "::error::PyPI could not verify security-review-ci $1 (HTTP ${status}); retry later" >&2
     return 1
   fi
   echo "security-review-ci $1 is published on PyPI"

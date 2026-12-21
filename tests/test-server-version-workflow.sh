@@ -24,7 +24,7 @@ case "$1 $2" in
   "pr view") printf '%s' '16' ;;
   "workflow run") exit 0 ;;
   "run list")
-    if [ "$GH_MODE" = "no-run" ]; then printf '[]'; else printf '%s' '[{"databaseId":12345,"createdAt":"2099-01-01T00:00:00Z"}]'; fi ;;
+    if [ "$GH_MODE" = "no-run" ]; then printf ''; else printf '%s' '12345'; fi ;;
   "run watch") [ "\${GH_WATCH_FAIL:-0}" = "0" ] ;;
   *) exit 90 ;;
 esac

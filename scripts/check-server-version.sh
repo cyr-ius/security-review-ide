@@ -34,8 +34,13 @@ current() {
 
 published() {
   local status
-  status=$(curl -sS -o /dev/null -w '%{http_code}' \
-    "https://pypi.org/pypi/security-review-ci/$1/json")
+  if ! status=$(curl --fail --silent --show-error --location \
+    --retry 3 --retry-all-errors --connect-timeout 10 --max-time 30 \
+    -o /dev/null -w '%{http_code}' \
+    "https://pypi.org/pypi/security-review-ci/$1/json"); then
+    echo "::error::Could not verify security-review-ci $1 on PyPI; check network availability and retry" >&2
+    return 1
+  fi
   if [ "$status" != "200" ]; then
     echo "::error::security-review-ci $1 is not published on PyPI (HTTP ${status}): release the server first" >&2
     return 1
@@ -53,9 +58,13 @@ case "${1:-}" in
     published "$version"
     ;;
   --set)
-    new="${2:-}"
-    if ! [[ "$new" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-      echo "::error::Invalid version '${new}': expected X.Y.Z" >&2
+    if [ "$#" -ne 2 ]; then
+      echo "::error::Usage: $0 --set X.Y.Z" >&2
+      exit 2
+    fi
+    new="$2"
+    if ! [[ "$new" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+      echo "::error::Invalid version '${new}': expected a numeric X.Y.Z version without leading zeroes" >&2
       exit 2
     fi
     old=$(current)

@@ -102,7 +102,7 @@ wait_for_version_pr_ci server-version/14.5.1 acme/repo 16
 grep -Fq 'run watch 12345' "$GH_LOG" || fail "CI run not watched"
 
 GH_MODE=run
-GH_WATCH_FAIL=1
+export GH_WATCH_FAIL=1
 if wait_for_version_pr_ci server-version/14.5.1 acme/repo 16 >/dev/null 2>&1; then fail "failed CI accepted"; fi
 unset GH_WATCH_FAIL
 

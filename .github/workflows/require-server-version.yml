@@ -41,7 +41,6 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin main
 
           files=(
             vscode/src/core.ts
@@ -52,9 +51,14 @@ jobs:
             git fetch origin "$BRANCH"
             remote_ref="refs/remotes/origin/$BRANCH"
 
-            # Never overwrite a branch containing unrelated or divergent changes.
-            source scripts/server-version-workflow.sh
-            validate_existing_version_branch "$remote_ref"
+            # Never replace an existing branch containing different changes. Reuse it only
+            # when its version files already match the change generated from the current main.
+            if ! git diff --quiet "$remote_ref" -- "${files[@]}"; then
+              echo "::error::Branch $BRANCH already exists with different version changes; refusing to overwrite it."
+              exit 1
+            fi
+
+            git switch --detach "$remote_ref"
             echo "Reusing existing branch $BRANCH without modifying its commits."
           else
             git switch -c "$BRANCH"
@@ -64,20 +68,39 @@ jobs:
             git push origin "HEAD:refs/heads/$BRANCH"
           fi
 
-      - name: Open, reopen or reuse the pull request
+      - name: Open or reuse the pull request
         id: pr
-        shell: bash
         run: |
-          set -euo pipefail
-          source scripts/server-version-workflow.sh
-          result=$(require_version_pr "$BRANCH" "$VERSION" "$GITHUB_REPOSITORY")
-          echo "$result" >> "$GITHUB_OUTPUT"
-          echo "Pull request: $(sed -n 's/^url=//p' <<<"$result")"
+          url=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json url --jq '.[0].url // empty')
+          if [ -z "$url" ]; then
+            url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+              --title "feat: require security-review-ci $VERSION" \
+              --body "Raises `MIN_SERVER_VERSION` of both extensions to [security-review-ci $VERSION](https://pypi.org/project/security-review-ci/$VERSION/).")
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Pull request: $url"
 
       - name: Run and wait for CI
-        env:
-          PR_NUMBER: ${{ steps.pr.outputs.number }}
         run: |
           set -euo pipefail
-          source scripts/server-version-workflow.sh
-          wait_for_version_pr_ci "$BRANCH" "$GITHUB_REPOSITORY" "$PR_NUMBER"
+          started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+
+          run_id=""
+          for attempt in $(seq 1 60); do
+            run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml \
+              --branch "$BRANCH" --event workflow_dispatch --limit 5 \
+              --json databaseId,createdAt --jq \
+              "[.[] | select(.createdAt >= \"$started_at\")] | .[0].databaseId // empty")
+            if [ -n "$run_id" ]; then
+              break
+            fi
+            sleep 5
+          done
+
+          if [ -z "$run_id" ]; then
+            echo "::error::CI run was dispatched but could not be found."
+            exit 1
+          fi
+
+          gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --exit-status

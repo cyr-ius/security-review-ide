@@ -2,6 +2,25 @@
 # Shared, testable helpers for the Require server version workflow.
 set -euo pipefail
 
+
+validate_existing_version_branch() {
+  local remote_ref="$1"
+  local files=(vscode/src/core.ts intellij/src/main/kotlin/io/github/cyrius/securityreview/Logic.kt)
+  local changed_files expected_files
+
+  changed_files=$(git diff --name-only "origin/main...${remote_ref}" | LC_ALL=C sort)
+  expected_files=$(printf '%s\\n' "${files[@]}" | LC_ALL=C sort)
+  if [ "$changed_files" != "$expected_files" ]; then
+    echo "::error::Branch ${remote_ref} contains changes beyond the expected version files; refusing to reuse it." >&2
+    return 1
+  fi
+
+  if ! git diff --quiet "$remote_ref" -- "${files[@]}"; then
+    echo "::error::Branch ${remote_ref} has different version values; refusing to overwrite it." >&2
+    return 1
+  fi
+}
+
 require_version_pr() {
   local branch="$1" version="$2" repository="$3"
   local pr number state merged base url body

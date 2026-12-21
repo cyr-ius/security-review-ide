@@ -9,7 +9,7 @@ validate_existing_version_branch() {
   local changed_files expected_files
 
   changed_files=$(git diff --name-only "origin/main...${remote_ref}" | LC_ALL=C sort)
-  expected_files=$(printf '%s\\n' "${files[@]}" | LC_ALL=C sort)
+  expected_files=$(printf '%s\n' "${files[@]}" | LC_ALL=C sort)
   if [ "$changed_files" != "$expected_files" ]; then
     echo "::error::Branch ${remote_ref} contains changes beyond the expected version files; refusing to reuse it." >&2
     return 1

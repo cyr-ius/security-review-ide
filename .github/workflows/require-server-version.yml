@@ -41,6 +41,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
 
           files=(
             vscode/src/core.ts
@@ -51,14 +52,20 @@ jobs:
             git fetch origin "$BRANCH"
             remote_ref="refs/remotes/origin/$BRANCH"
 
-            # Never replace an existing branch containing different changes. Reuse it only
-            # when its version files already match the change generated from the current main.
-            if ! git diff --quiet "$remote_ref" -- "${files[@]}"; then
-              echo "::error::Branch $BRANCH already exists with different version changes; refusing to overwrite it."
+            # Only reuse a branch whose complete PR diff is limited to the two version files.
+            changed_files=$(git diff --name-only "origin/main...$remote_ref" | LC_ALL=C sort)
+            expected_files=$(printf '%s\n' "${files[@]}" | LC_ALL=C sort)
+            if [ "$changed_files" != "$expected_files" ]; then
+              echo "::error::Branch $BRANCH contains changes beyond the expected version files; refusing to reuse it."
               exit 1
             fi
 
-            git switch --detach "$remote_ref"
+            # Never overwrite human commits. Reuse only when both version files exactly match
+            # the version change generated from the current main branch.
+            if ! git diff --quiet "$remote_ref" -- "${files[@]}"; then
+              echo "::error::Branch $BRANCH has different version values; refusing to overwrite it."
+              exit 1
+            fi
             echo "Reusing existing branch $BRANCH without modifying its commits."
           else
             git switch -c "$BRANCH"
@@ -68,19 +75,48 @@ jobs:
             git push origin "HEAD:refs/heads/$BRANCH"
           fi
 
-      - name: Open or reuse the pull request
+      - name: Open, reopen or reuse the pull request
         id: pr
+        shell: bash
         run: |
-          url=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json url --jq '.[0].url // empty')
-          if [ -z "$url" ]; then
+          set -euo pipefail
+          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state all \
+            --json number,url,state,baseRefName --jq '.[0] // empty')
+
+          if [ -n "$pr" ]; then
+            number=$(jq -r '.number' <<<"$pr")
+            state=$(jq -r '.state' <<<"$pr")
+            base=$(jq -r '.baseRefName' <<<"$pr")
+            url=$(jq -r '.url' <<<"$pr")
+            if [ "$base" != "main" ]; then
+              echo "::error::Existing PR #$number targets $base instead of main; refusing to change it."
+              exit 1
+            fi
+            if [ "$state" = "CLOSED" ]; then
+              gh pr reopen "$number" --repo "$GITHUB_REPOSITORY"
+            elif [ "$state" = "MERGED" ]; then
+              echo "::error::PR #$number is already merged; no new PR will be created."
+              exit 1
+            fi
+          else
             url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
               --title "feat: require security-review-ci $VERSION" \
-              --body "Raises `MIN_SERVER_VERSION` of both extensions to [security-review-ci $VERSION](https://pypi.org/project/security-review-ci/$VERSION/).")
+              --body-file - <<EOF
+Raises `MIN_SERVER_VERSION` of both extensions to [security-review-ci $VERSION](https://pypi.org/project/security-review-ci/$VERSION/).
+
+The version is checked against PyPI before the branch is created. Both editor extensions are updated together.
+EOF
+            )
+            number=$(gh pr view "$url" --repo "$GITHUB_REPOSITORY" --json number --jq '.number')
           fi
+
+          echo "number=$number" >> "$GITHUB_OUTPUT"
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Pull request: $url"
 
       - name: Run and wait for CI
+        env:
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
         run: |
           set -euo pipefail
           started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -89,7 +125,7 @@ jobs:
           run_id=""
           for attempt in $(seq 1 60); do
             run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml \
-              --branch "$BRANCH" --event workflow_dispatch --limit 5 \
+              --branch "$BRANCH" --event workflow_dispatch --limit 10 \
               --json databaseId,createdAt --jq \
               "[.[] | select(.createdAt >= \"$started_at\")] | .[0].databaseId // empty")
             if [ -n "$run_id" ]; then
@@ -103,4 +139,5 @@ jobs:
             exit 1
           fi
 
-          gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --exit-status
+          echo "Waiting for CI run $run_id (PR #$PR_NUMBER)"
+          timeout 30m gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --interval 5 --exit-status

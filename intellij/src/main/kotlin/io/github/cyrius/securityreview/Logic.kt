@@ -412,6 +412,89 @@ object Findings {
             "in, you may propose `fixed` with `propose_finding_status`."
     }
 
+    private val MARKDOWN_SPECIAL = Regex("""([\\`*_{}\[\]()#+\-.!|<>~])""")
+
+    /** Text shown as is in Markdown: special characters escaped, so no link, image nor HTML. */
+    fun escapeMarkdown(text: String): String = text.replace(MARKDOWN_SPECIAL, "\\\\$1")
+
+    private fun codeBlock(text: String): String {
+        val longest = Regex("`+").findAll(text).maxOfOrNull { it.value.length } ?: 0
+        val fence = "`".repeat(maxOf(3, longest + 1))
+        return "$fence\n$text\n$fence"
+    }
+
+    /**
+     * Explanation of a finding in Markdown, as [detailsHtml]: its text is escaped; the only links
+     * are the CWE one (checked) and [link], the page of the finding checked by [Findings.link].
+     */
+    fun detailsMarkdown(f: ListedFinding, link: String?, titleLevel: Int = 3): String {
+        val head = mutableListOf("**${escapeMarkdown(f.severity.replaceFirstChar { it.uppercase() })}**")
+        if (f.ruleId.isNotBlank()) head.add("`${f.ruleId.replace("`", "")}`")
+        f.cwe?.let { CWE.matchEntire(it) }?.let {
+            head.add("[${it.value}](https://cwe.mitre.org/data/definitions/${it.groupValues[1]}.html)")
+        }
+        f.owasp?.let { head.add(escapeMarkdown(it)) }
+        val parts = mutableListOf(
+            head.joinToString(" \u00b7 "),
+            "${"#".repeat(titleLevel)} ${escapeMarkdown(f.title.ifBlank { f.ruleId.ifBlank { "Finding" } })}",
+        )
+        f.location().takeIf { it.isNotBlank() }?.let { parts.add(escapeMarkdown(it)) }
+        f.description?.let { parts.add("**Why it matters**: ${escapeMarkdown(it)}") }
+        f.evidence?.let { parts.add("**Excerpt**\n\n${codeBlock(it)}") }
+        f.recommendation?.let { parts.add("**How to fix**: ${escapeMarkdown(it)}") }
+        link?.let { parts.add("[Open in Security Review]($it)") }
+        return parts.joinToString("\n\n")
+    }
+
+    /**
+     * Report of the open findings in Markdown: project, branch, date (UTC), a summary by group and
+     * severity, then the explanation of each finding, worst first. Same layout as the VS Code one.
+     */
+    fun report(
+        findings: List<ListedFinding>,
+        project: String,
+        branch: String,
+        date: java.time.Instant,
+        controllerUrl: String,
+    ): String {
+        val cap = { s: String -> s.replaceFirstChar { it.uppercase() } }
+        val groups = group(findings)
+        val counts = listOf("code", "dependency").map { g ->
+            findings.filter { (if (it.category == "dependency") "dependency" else "code") == g }
+        }
+        val stamp = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+            .withZone(java.time.ZoneOffset.UTC).format(date)
+        val lines = mutableListOf(
+            "# Security Review report",
+            "",
+            "- Project: ${project.takeIf { it.isNotBlank() }?.let(::escapeMarkdown) ?: "(name of the repository)"}",
+            "- Branch: ${branch.takeIf { it.isNotBlank() }?.let(::escapeMarkdown) ?: "(current)"}",
+            "- Date: $stamp UTC",
+            "- Open findings: ${findings.size}",
+            "",
+            "## Summary",
+            "",
+            "| Group | ${SEVERITIES.joinToString(" | ") { cap(it) }} | Total |",
+            "|---|${SEVERITIES.joinToString("|") { "---:" }}|---:|",
+        )
+        groups.forEachIndexed { i, (label, severities) ->
+            val row = SEVERITIES.map { s -> severities.firstOrNull { it.first == s }?.second?.size ?: 0 }
+            lines.add("| $label | ${row.joinToString(" | ")} | ${counts[i].size} |")
+        }
+        groups.forEachIndexed { i, (label, severities) ->
+            if (counts[i].isEmpty()) return@forEachIndexed
+            lines.addAll(listOf("", "## $label (${counts[i].size})"))
+            for ((severity, inSeverity) in severities) {
+                lines.addAll(listOf("", "### ${cap(severity)} (${inSeverity.size})"))
+                for (f in inSeverity) {
+                    lines.addAll(listOf("", detailsMarkdown(f, link(f.url, controllerUrl), titleLevel = 4), "", "---"))
+                }
+            }
+        }
+        if (findings.isEmpty()) lines.addAll(listOf("", "No open finding."))
+        return lines.joinToString("\n") + "\n"
+    }
+
     /** Link of a finding the IDE may open: only a page of the configured Controller server. */
     fun link(url: String?, controllerUrl: String): String? {
         if (url.isNullOrBlank() || controllerUrl.isBlank() || UrlRules.validationError(controllerUrl) != null) return null

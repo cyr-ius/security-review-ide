@@ -40,6 +40,11 @@ class FindingsService(private val project: Project) {
     var findings: List<ListedFinding> = emptyList()
         private set
 
+    /** Branch whose findings are listed. */
+    @Volatile
+    var shownBranch: String = ""
+        private set
+
     /** Finding selected in the tool window, for its Fix with the Agent button. */
     @Volatile
     var selected: ListedFinding? = null
@@ -56,6 +61,7 @@ class FindingsService(private val project: Project) {
             val api = item?.server as? SecreviewServerApi ?: return@thenAccept
             api.findings().thenAccept { json ->
                 findings = StatusParser.findings(json)
+                shownBranch = StatusParser.shownBranch(json)
                 val current = synchronized(listeners) { listeners.toList() }
                 ApplicationManager.getApplication().invokeLater { current.forEach { it() } }
             }.exceptionally {
@@ -87,6 +93,7 @@ class FindingsToolWindowFactory : ToolWindowFactory, DumbAware {
                 ActionManager.getInstance().getAction("SecurityReview.Refresh"),
                 ActionManager.getInstance().getAction("SecurityReview.ReviewDependencies"),
                 ActionManager.getInstance().getAction("SecurityReview.FixFinding"),
+                ActionManager.getInstance().getAction("SecurityReview.ShowReport"),
             ),
         )
         val toolbar = ActionManager.getInstance().createActionToolbar(FINDINGS_TOOLBAR, actions, true)
@@ -208,5 +215,36 @@ class FixFindingAction : AnAction() {
         return service.findings.firstOrNull { f ->
             f.line == line && f.uri?.let { VirtualFileManager.getInstance().findFileByUrl(it) } == file
         }
+    }
+}
+
+/**
+ * Report of the open findings of the tool window, opened in an editor tab as a Markdown file
+ * that lives only in memory (rendered by the Markdown plugin when it is installed).
+ */
+class ShowReportAction : AnAction() {
+    override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
+
+    override fun update(e: AnActionEvent) {
+        e.presentation.isEnabledAndVisible = e.project != null
+    }
+
+    override fun actionPerformed(e: AnActionEvent) {
+        val project = e.project ?: return
+        val service = FindingsService.getInstance(project)
+        val settings = SecreviewSettings.getInstance().state
+        val content = Findings.report(
+            service.findings,
+            settings.project,
+            service.shownBranch,
+            java.time.Instant.now(),
+            settings.controllerUrl,
+        )
+        val file = com.intellij.testFramework.LightVirtualFile(REPORT_FILE_NAME, content)
+        com.intellij.openapi.fileEditor.FileEditorManager.getInstance(project).openFile(file, true)
+    }
+
+    companion object {
+        const val REPORT_FILE_NAME = "security-review-report.md"
     }
 }

@@ -61,6 +61,8 @@
                     text="Fix Finding with the Agent" description="Copy the request to explain and fix the finding for your coding agent">
                 <add-to-group group-id="EditorPopupMenu" anchor="last"/>
             </action>
+            <action id="SecurityReview.ShowReport" class="io.github.cyrius.securityreview.ShowReportAction" icon="AllIcons.FileTypes.Text"
+                    text="Report of the Findings" description="Open a report of the open findings: summary by group and severity, then each finding"/>
             <action id="SecurityReview.ReviewCodebase" class="io.github.cyrius.securityreview.ReviewCodebaseAction"
                     text="Review the Whole Codebase (Agent)" description="Copy the request of a review of the whole repository for your coding agent"/>
             <separator/>

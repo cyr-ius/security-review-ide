@@ -224,4 +224,41 @@ class LogicTest {
         assertFalse(unsafe.contains("a`b") || unsafe.contains("x y"))
         assertFailsWith<IllegalArgumentException> { Findings.fixPrompt(explained.copy(reportId = null), "p") }
     }
+
+    private val reported = listOf(
+        ListedFinding(title = "SQL injection", severity = "critical", ruleId = "PY-001", file = "db.py", line = 4, url = "https://sr.example.com/ui/findings/1"),
+        ListedFinding(title = "Weak hash <b>md5</b>", severity = "medium", ruleId = "PY-020", file = "auth.py", url = "https://evil.example/ui/x"),
+        ListedFinding(title = "lodash 4.17.0", severity = "high", category = "dependency", file = "package.json"),
+    )
+    private val reportDate = java.time.Instant.parse("2026-12-21T09:30:12Z")
+
+    @Test
+    fun reportSummarizesThenExplainsEachFindingWorstFirst() {
+        val report = Findings.report(reported, "shop-api", "main", reportDate, "https://sr.example.com")
+        assertTrue(report.startsWith("# Security Review report\n"))
+        assertTrue(report.contains("- Project: shop\\-api\n- Branch: main\n- Date: 2026-12-21 09:30 UTC\n- Open findings: 3"))
+        assertTrue(report.contains("| Group | Critical | High | Medium | Low | Info | Total |"))
+        assertTrue(report.contains("| Code | 1 | 0 | 1 | 0 | 0 | 2 |"))
+        assertTrue(report.contains("| Dependencies | 0 | 1 | 0 | 0 | 0 | 1 |"))
+        assertTrue(report.indexOf("#### SQL injection") < report.indexOf("#### Weak hash"))
+        assertTrue(report.indexOf("## Code (2)") < report.indexOf("## Dependencies (1)"))
+        assertTrue(report.endsWith("---\n"))
+    }
+
+    @Test
+    fun reportEscapesTheTextAndKeepsOnlyControllerLinks() {
+        val report = Findings.report(reported, "shop-api", "main", reportDate, "https://sr.example.com")
+        assertFalse(report.contains("<b>"))
+        assertTrue(report.contains("(https://sr.example.com/ui/findings/1)"))
+        assertFalse(report.contains("evil.example"))
+        assertEquals("a\\_b", Findings.escapeMarkdown("a_b"))
+    }
+
+    @Test
+    fun emptyReportSaysSo() {
+        val report = Findings.report(emptyList(), "", "", reportDate, "")
+        assertTrue(report.contains("- Open findings: 0"))
+        assertTrue(report.contains("(name of the repository)") && report.contains("(current)"))
+        assertTrue(report.endsWith("No open finding.\n"))
+    }
 }

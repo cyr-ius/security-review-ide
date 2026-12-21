@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.1](https://github.com/cyr-ius/security-review-ide/compare/security-review-vscode-v0.8.0...security-review-vscode-v0.8.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **vscode,intellij:** name the project the server read in the findings report ([6b712eb](https://github.com/cyr-ius/security-review-ide/commit/6b712ebce9c3cb06e5b53f8829233c5008a652f3))
+* **vscode,intellij:** name the project the server read in the findings report ([da8f6e5](https://github.com/cyr-ius/security-review-ide/commit/da8f6e58a658eab93500ac6c9b8ec0ab6760cfbc))
+
 ## [0.8.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-vscode-v0.7.0...security-review-vscode-v0.8.0) (2026-12-21)
 
 

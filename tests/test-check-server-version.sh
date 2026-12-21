@@ -53,6 +53,10 @@ run_expect_failure "not newer" "$SCRIPT" --set 14.4.99
 CURL_STATUS=404 "$SCRIPT" --published >/dev/null 2>"$TMP/stderr" && fail "unpublished version accepted"
 grep -Fq "not published on PyPI (HTTP 404)" "$TMP/stderr" || fail "missing unpublished error"
 
+CURL_STATUS=503 "$SCRIPT" --published >/dev/null 2>"$TMP/stderr" && fail "PyPI server error accepted"
+grep -Fq "PyPI could not verify" "$TMP/stderr" || fail "missing PyPI HTTP error"
+! grep -Fq "not published" "$TMP/stderr" || fail "HTTP 503 misreported as unpublished"
+
 CURL_FAIL=1 "$SCRIPT" --published >/dev/null 2>"$TMP/stderr" && fail "network failure accepted"
 grep -Fq "Could not verify" "$TMP/stderr" || fail "missing network error"
 grep -Fq -- "--retry 3 --retry-all-errors" "$CURL_LOG" || fail "curl retry options missing"

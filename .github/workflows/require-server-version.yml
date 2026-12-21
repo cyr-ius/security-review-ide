@@ -99,14 +99,15 @@ jobs:
               exit 1
             fi
           else
-            url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
-              --title "feat: require security-review-ci $VERSION" \
-              --body-file - <<EOF
+            body=$(cat <<'EOF'
 Raises `MIN_SERVER_VERSION` of both extensions to [security-review-ci $VERSION](https://pypi.org/project/security-review-ci/$VERSION/).
 
 The version is checked against PyPI before the branch is created. Both editor extensions are updated together.
 EOF
             )
+            body=${body//\$VERSION/$VERSION}
+            url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+              --title "feat: require security-review-ci $VERSION" --body "$body")
             number=$(gh pr view "$url" --repo "$GITHUB_REPOSITORY" --json number --jq '.number')
           fi
 

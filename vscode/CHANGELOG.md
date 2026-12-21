@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-vscode-v0.7.0...security-review-vscode-v0.8.0) (2026-12-21)
+
+
+### Features
+
+* require security-review-ci 14.9.0 ([5bbeb54](https://github.com/cyr-ius/security-review-ide/commit/5bbeb54a042e5e0a9b8d7987c34f709720858658))
+* require security-review-ci 14.9.0 ([3bfe328](https://github.com/cyr-ius/security-review-ide/commit/3bfe3284d374227ec279f7be68fa4a9e080b05c2))
+* show the findings inherited from the base branch ([23e4a5e](https://github.com/cyr-ius/security-review-ide/commit/23e4a5e129aa332b12378031cab378f2ab94387a))
+* **vscode:** show the findings inherited from the base branch ([2966203](https://github.com/cyr-ius/security-review-ide/commit/296620356f6add34561ffd6e234f36aa99150e72))
+
 ## [0.7.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-vscode-v0.6.0...security-review-vscode-v0.7.0) (2026-12-21)
 
 

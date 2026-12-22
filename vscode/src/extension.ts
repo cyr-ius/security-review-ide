@@ -46,6 +46,8 @@ import {
 
 const CI_TOKEN_KEY = "securityReview.ciToken";
 const REFRESH_TOKEN_KEY = "securityReview.refreshToken";
+/** Scheme of the generated documents, which are not files. */
+const PREVIEW_SCHEME = "security-review";
 const MCP_PROVIDER_ID = "securityReview.mcp";
 const CLAUDE_CODE_ID = "anthropic.claude-code";
 /** Settings read by the LSP server: a change restarts it. */
@@ -69,6 +71,7 @@ let findingsView: FindingsProvider;
 let findingsTree: vscode.TreeView<ViewNode>;
 /** Projects whose due codebase review was already notified in this session. */
 const dueNotified = new Set<string>();
+let previews: PreviewDocuments;
 
 function readSettings(): Settings {
   const cfg = vscode.workspace.getConfiguration("securityReview");
@@ -601,6 +604,33 @@ function findingOf(arg?: ViewNode | ListedFinding): ListedFinding | undefined {
   return arg;
 }
 
+/**
+ * Generated Markdown (report, details of a finding) shown in a preview. The documents are
+ * virtual and read-only: unlike untitled ones, they are never modified files that the editor
+ * asks to save. One document per name: showing it again replaces its content.
+ */
+class PreviewDocuments implements vscode.TextDocumentContentProvider {
+  private readonly contents = new Map<string, string>();
+  private readonly changed = new vscode.EventEmitter<vscode.Uri>();
+  readonly onDidChange = this.changed.event;
+
+  provideTextDocumentContent(uri: vscode.Uri): string {
+    // Nothing is kept on disk: a preview restored with the window has no content any more
+    return this.contents.get(uri.path) ?? "This content is no longer available: open it again.";
+  }
+
+  async show(name: string, content: string): Promise<void> {
+    const uri = vscode.Uri.from({ scheme: PREVIEW_SCHEME, path: `/${name}` });
+    this.contents.set(uri.path, content);
+    this.changed.fire(uri);
+    await vscode.commands.executeCommand("markdown.showPreview", uri);
+  }
+
+  dispose(): void {
+    this.changed.dispose();
+  }
+}
+
 /** Show the explanation of a finding in a Markdown preview (useful without a local file). */
 async function showFindingDetails(arg?: ViewNode | ListedFinding): Promise<void> {
   const finding = findingOf(arg);
@@ -608,13 +638,12 @@ async function showFindingDetails(arg?: ViewNode | ListedFinding): Promise<void>
     return;
   }
   const content = findingMarkdown(finding, findingLink(finding.url, readSettings().controllerUrl));
-  const document = await vscode.workspace.openTextDocument({ language: "markdown", content });
-  await vscode.commands.executeCommand("markdown.showPreview", document.uri);
+  await previews.show("security-review-finding.md", content);
 }
 
 /**
- * Report of the open findings of the view in a Markdown preview. The source is an untitled
- * document: nothing is written to disk, the user saves it if they want to keep it.
+ * Report of the open findings of the view in a read-only Markdown preview: nothing is written
+ * to disk.
  */
 async function showReport(): Promise<void> {
   if (!client) {
@@ -629,8 +658,7 @@ async function showReport(): Promise<void> {
     date: new Date(),
     controllerUrl: settings.controllerUrl,
   });
-  const document = await vscode.workspace.openTextDocument({ language: "markdown", content });
-  await vscode.commands.executeCommand("markdown.showPreview", document.uri);
+  await previews.show("security-review-report.md", content);
 }
 
 /** Hand a finding to the coding agent, which explains it and proposes a fix. */
@@ -782,6 +810,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.languages.registerCodeActionsProvider({ scheme: "file" }, new FixProvider(), {
       providedCodeActionKinds: [vscode.CodeActionKind.QuickFix],
     }),
+  );
+  previews = new PreviewDocuments();
+  context.subscriptions.push(
+    previews,
+    vscode.workspace.registerTextDocumentContentProvider(PREVIEW_SCHEME, previews),
   );
   findingsView = new FindingsProvider();
   findingsTree = vscode.window.createTreeView("securityReview.findings", {

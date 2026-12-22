@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-vscode-v0.9.0...security-review-vscode-v1.0.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **vscode:** these settings are only read from the user (or remote) settings; a value in the workspace settings is ignored.
+
+### Bug Fixes
+
+* **vscode:** ignore the workspace value of the settings that start the server ([6961142](https://github.com/cyr-ius/security-review-ide/commit/6961142ad3621db9ccc5a63e870adb615e6e5c0a))
+
 ## [0.9.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-vscode-v0.8.1...security-review-vscode-v0.9.0) (2026-12-22)
 
 

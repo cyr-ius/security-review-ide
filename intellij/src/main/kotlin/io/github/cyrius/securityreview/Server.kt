@@ -101,6 +101,7 @@ object StatusParser {
         fun bool(o: JsonObject, k: String) = o.get(k)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean
         val gate = json.get("gate")?.takeIf { it.isJsonObject }?.asJsonObject
         val review = json.get("codebaseReview")?.takeIf { it.isJsonObject }?.asJsonObject
+        val newCode = json.get("newCode")?.takeIf { it.isJsonObject }?.asJsonObject
         val reasons = review?.get("reasons")?.takeIf { it.isJsonArray }?.asJsonArray
             ?.mapNotNull { r -> r.takeIf { it.isJsonPrimitive }?.asString } ?: emptyList()
         return SecreviewStatus(
@@ -121,6 +122,13 @@ object StatusParser {
             codebaseReviewDue = review?.let { bool(it, "due") },
             codebaseReviewReasons = reasons,
             codebaseReviewLastAt = review?.let { str(it, "lastReviewAt") },
+            newCodePassed = newCode?.let { bool(it, "passed") },
+            newCodeHead = newCode?.let { str(it, "headCommit") },
+            newCodeBlocking = newCode?.let { int(it, "blocking") },
+            newCodeNew = newCode?.let { int(it, "new") },
+            newCodeExisting = newCode?.let { int(it, "existing") },
+            newCodeIndeterminate = newCode?.let { int(it, "indeterminate") },
+            newCodeFallback = newCode?.let { bool(it, "baseFallback") } == true,
             summaryCode = counts(json, "code"),
             summaryDependency = counts(json, "dependency"),
         )

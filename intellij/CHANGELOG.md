@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.9.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-intellij-v0.8.1...security-review-intellij-v0.9.0) (2026-12-22)
+
+
+### Features
+
+* require security-review-ci 15.3.0 ([a407a4d](https://github.com/cyr-ius/security-review-ide/commit/a407a4dc5a7e9ab99ef5d0f5e77ab8a8d5b075f3))
+* require security-review-ci 15.3.0 ([cf9f9fe](https://github.com/cyr-ius/security-review-ide/commit/cf9f9fe17a44ad295302c0533fb33a288737e158))
+* show the New Code verdict of HEAD in the status bar ([3ca6711](https://github.com/cyr-ius/security-review-ide/commit/3ca6711cd852ec0d232d4791e5a6499a9fc61f0c))
+* show the New Code verdict of HEAD in the status bar ([f6ef9c1](https://github.com/cyr-ius/security-review-ide/commit/f6ef9c194ee1fbb69cfee9d63982f1b7659174ed))
+
 ## [0.8.1](https://github.com/cyr-ius/security-review-ide/compare/security-review-intellij-v0.8.0...security-review-intellij-v0.8.1) (2026-12-21)
 
 

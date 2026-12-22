@@ -75,7 +75,7 @@ jobs:
           if [ -z "$url" ]; then
             url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
               --title "feat: require security-review-ci $VERSION" \
-              --body "Raises `MIN_SERVER_VERSION` of both extensions to [security-review-ci $VERSION](https://pypi.org/project/security-review-ci/$VERSION/).")
+              --body "Raises \`MIN_SERVER_VERSION\` of both extensions to [security-review-ci $VERSION](https://pypi.org/project/security-review-ci/$VERSION/).")
           fi
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Pull request: $url"

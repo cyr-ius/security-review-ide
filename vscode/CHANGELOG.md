@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.1](https://github.com/cyr-ius/security-review-ide/compare/security-review-vscode-v1.0.0...security-review-vscode-v1.0.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **vscode:** offer only the sign-in in the menu when not connected ([bb1a365](https://github.com/cyr-ius/security-review-ide/commit/bb1a36599d1fdb91299d88732c46f638b0f95ac6))
+* **vscode:** offer only the sign-in in the menu when not connected ([c637a0c](https://github.com/cyr-ius/security-review-ide/commit/c637a0c925177ca490a46bbee2a04d4b69f66ab4))
+* **vscode:** open the report in a read-only preview ([f059e4d](https://github.com/cyr-ius/security-review-ide/commit/f059e4d87a2d971bc464b2837a1d9ddc3a3f5e91))
+* **vscode:** open the report in a read-only preview ([5bc00d2](https://github.com/cyr-ius/security-review-ide/commit/5bc00d22faf1ee23a68c4d2f7f2f8a682274f08c))
+
 ## [1.0.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-vscode-v0.9.0...security-review-vscode-v1.0.0) (2026-12-22)
 
 

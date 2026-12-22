@@ -55,7 +55,7 @@ class LogicTest {
         assertTrue(Versions.isOlder("13.0.0"))
         assertTrue(Versions.isOlder("14.2.2"))
         assertFalse(Versions.isOlder(MIN_SERVER_VERSION))
-        assertFalse(Versions.isOlder("15.0.0"))
+        assertFalse(Versions.isOlder("99.0.0"))
         assertFalse(Versions.isOlder("garbage"))
     }
 

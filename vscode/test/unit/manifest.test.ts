@@ -90,3 +90,12 @@ describe("finding actions of the view", () => {
     }
   });
 });
+
+describe("settings that start a process or receive the token", () => {
+  it("are machine scoped, so the settings of an opened repository cannot change them", () => {
+    const properties = manifest.contributes.configuration.properties;
+    for (const id of ["securityReview.serverPath", "securityReview.controllerUrl", "securityReview.mcpUrl"]) {
+      assert.equal(properties[id].scope, "machine", id);
+    }
+  });
+});

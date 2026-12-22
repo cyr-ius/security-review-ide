@@ -23,4 +23,22 @@ describe("Security Review extension", () => {
       assert.ok(commands.includes(id), id);
     }
   });
+
+  it("shows the generated Markdown in a read-only document, never one to save", async () => {
+    const shown = () =>
+      vscode.workspace.textDocuments.find((d) => d.uri.scheme === "security-review");
+    for (const title of ["First finding", "Second finding"]) {
+      await vscode.commands.executeCommand("securityReview.showFindingDetails", {
+        id: 1,
+        title,
+        severity: "high",
+      });
+      for (let i = 0; i < 50 && !shown()?.getText().includes(title); i++) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      assert.ok(shown()?.getText().includes(title), title);
+    }
+    assert.equal(shown()?.languageId, "markdown");
+    assert.ok(!vscode.workspace.textDocuments.some((d) => d.isUntitled || d.isDirty));
+  });
 });

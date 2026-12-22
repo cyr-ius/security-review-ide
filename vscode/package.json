@@ -199,11 +199,13 @@
       "properties": {
         "securityReview.controllerUrl": {
           "type": "string",
+          "scope": "machine",
           "default": "",
           "markdownDescription": "URL of the Controller server (HTTPS required, except on loopback)."
         },
         "securityReview.mcpUrl": {
           "type": "string",
+          "scope": "machine",
           "default": "",
           "markdownDescription": "URL of the Security Review MCP server (`/mcp`). When set, it is declared to VS Code as an MCP server."
         },
@@ -270,6 +272,7 @@
         },
         "securityReview.serverPath": {
           "type": "string",
+          "scope": "machine",
           "default": "",
           "markdownDescription": "Path to `security-review-ci`. Empty: `security-review-ci` from the PATH, otherwise `uvx`."
         }

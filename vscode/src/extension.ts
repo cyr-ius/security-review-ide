@@ -38,6 +38,7 @@ import {
   groupFindings,
   isDependencyFile,
   isServerTooOld,
+  menuItems,
   normalizeFallbackBranches,
   resolveLaunch,
   validateServerUrl,
@@ -62,6 +63,8 @@ let client: LanguageClient | undefined;
 let output: vscode.LogOutputChannel;
 let statusItem: vscode.StatusBarItem;
 let restarting: Promise<void> = Promise.resolve();
+/** Last `authenticated` of the running server (undefined: no status yet). */
+let authenticated: boolean | undefined;
 let findingsView: FindingsProvider;
 let findingsTree: vscode.TreeView<ViewNode>;
 /** Projects whose due codebase review was already notified in this session. */
@@ -158,6 +161,9 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
     clientOptions,
   );
   next.onNotification("secreview/status", (status: Status) => {
+    if (client === next) {
+      authenticated = status.authenticated;
+    }
     const { text, tooltip, otherBranch } = formatStatus(status);
     setStatusText(text, tooltip.join("\n"), otherBranch !== undefined);
     notifyCodebaseReview(status);
@@ -201,6 +207,7 @@ function restart(context: vscode.ExtensionContext): Promise<void> {
   restarting = restarting.then(async () => {
     const previous = client;
     client = undefined;
+    authenticated = undefined;
     try {
       await previous?.stop();
     } catch (error) {
@@ -407,15 +414,19 @@ async function reviewCodebase(): Promise<void> {
   }
 }
 
-/** Menu of the status bar item: refresh and the reviews the agent can run. */
+/** Whether `controllerUrl` is set and valid: the server is not started otherwise. */
+function isConfigured(): boolean {
+  try {
+    validateServerUrl(readSettings().controllerUrl);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Menu of the status bar item: the sign-in when not connected, else refresh and the reviews. */
 async function showMenu(): Promise<void> {
-  const items: (vscode.QuickPickItem & { command: string })[] = [
-    { label: "$(refresh) Refresh findings", command: "securityReview.refresh" },
-    { label: "$(file-code) Security review of the current file", command: "securityReview.reviewFile" },
-    { label: "$(package) Dependency review", command: "securityReview.reviewDependencies" },
-    { label: "$(search) Review the whole codebase", command: "securityReview.reviewCodebase" },
-    { label: "$(file-text) Report of the findings", command: "securityReview.showReport" },
-  ];
+  const items = menuItems(isConfigured(), authenticated);
   const picked = await vscode.window.showQuickPick(items, { title: "Security Review" });
   if (picked) {
     await vscode.commands.executeCommand(picked.command);
@@ -756,6 +767,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   register("securityReview.reviewDependencies", reviewDependencies);
   register("securityReview.reviewCodebase", reviewCodebase);
   register("securityReview.menu", showMenu);
+  // Internal (not in the manifest): entry of the menu when no valid URL is set.
+  register("securityReview.openSettings", () =>
+    vscode.commands.executeCommand(
+      "workbench.action.openSettings",
+      "securityReview.controllerUrl",
+    ),
+  );
   register("securityReview.openListedFinding", openListedFinding);
   register("securityReview.showFindingDetails", showFindingDetails);
   register("securityReview.fixFinding", fixFinding);

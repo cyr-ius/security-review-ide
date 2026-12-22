@@ -309,12 +309,43 @@ export function formatStatus(status: Status): {
     tooltip.push(verdict);
   }
   if (status.authenticated === false) {
-    tooltip.push('Not authenticated: run "Security Review: Set token"');
+    tooltip.push('Not signed in: click, then "Sign in" or "Set token"');
   }
   if (status.error) {
     tooltip.push(`Error: ${status.error}`);
   }
   return { text, tooltip, otherBranch };
+}
+
+export interface MenuItem {
+  label: string;
+  command: string;
+}
+
+/**
+ * Entries of the status bar menu. The findings and the reviews need a connection: without a
+ * valid Controller server URL the menu only opens the settings, and when the server says that
+ * it is not signed in, it only offers the sign-in.
+ */
+export function menuItems(configured: boolean, authenticated?: boolean): MenuItem[] {
+  if (!configured) {
+    return [
+      { label: "$(gear) Set the Controller server URL", command: "securityReview.openSettings" },
+    ];
+  }
+  if (authenticated === false) {
+    return [
+      { label: "$(sign-in) Sign in", command: "securityReview.signIn" },
+      { label: "$(key) Set token", command: "securityReview.setToken" },
+    ];
+  }
+  return [
+    { label: "$(refresh) Refresh findings", command: "securityReview.refresh" },
+    { label: "$(file-code) Security review of the current file", command: "securityReview.reviewFile" },
+    { label: "$(package) Dependency review", command: "securityReview.reviewDependencies" },
+    { label: "$(search) Review the whole codebase", command: "securityReview.reviewCodebase" },
+    { label: "$(file-text) Report of the findings", command: "securityReview.showReport" },
+  ];
 }
 
 export const REVIEW_ON_COMMIT = ["off", "ask", "auto"] as const;

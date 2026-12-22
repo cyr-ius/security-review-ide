@@ -25,6 +25,7 @@ import {
   findingMarks,
   formatStatus,
   isServerTooOld,
+  menuItems,
   normalizeFallbackBranches,
   resolveLaunch,
   validateServerUrl,
@@ -34,6 +35,21 @@ import {
 describe("fallback branch list", () => {
   it("normalizes comma-separated branches in preference order", () => {
     assert.equal(normalizeFallbackBranches(" main, master ,,main "), "main,master");
+  });
+});
+
+describe("status bar menu", () => {
+  const commands = (configured: boolean, authenticated?: boolean) =>
+    menuItems(configured, authenticated).map((item) => item.command);
+  it("only offers the connection when not connected", () => {
+    assert.deepEqual(commands(true, false), ["securityReview.signIn", "securityReview.setToken"]);
+    assert.deepEqual(commands(false), ["securityReview.openSettings"]);
+  });
+  it("offers the reviews once signed in, or while the state is unknown", () => {
+    for (const state of [true, undefined]) {
+      assert.ok(commands(true, state).includes("securityReview.reviewCodebase"));
+      assert.ok(!commands(true, state).includes("securityReview.signIn"));
+    }
   });
 });
 

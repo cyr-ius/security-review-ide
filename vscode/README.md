@@ -9,7 +9,9 @@ given by `securityReview.serverPath`, or run with `uvx`).
 
 ## Setup
 
-1. Set `securityReview.controllerUrl` (HTTPS required, except on loopback).
+1. Set `securityReview.controllerUrl` (HTTPS required, except on loopback) in your **user**
+   settings: `controllerUrl`, `mcpUrl` and `serverPath` are machine scoped, so the settings of
+   an opened repository cannot change them.
 2. Run **Security Review: Set token** and paste your personal `ci` token. It is kept in
    VS Code's secret storage and never written to settings or logs.
 3. Optionally set `securityReview.mcpUrl` to the `/mcp` URL of the MCP server.

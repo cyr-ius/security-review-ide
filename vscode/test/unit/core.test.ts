@@ -14,6 +14,7 @@ import {
   MAX_REVIEW_FILES,
   buildMcpReviewPrompt,
   codebaseReviewLine,
+  newCodeLine,
   isDependencyFile,
   safeReviewPath,
   MIN_SERVER_VERSION,
@@ -248,6 +249,38 @@ describe("buildMcpReviewPrompt", () => {
     assert.ok(isDependencyFile("C:\\repo\\uv.lock"));
     assert.ok(!isDependencyFile("src/package.py"));
     assert.ok(DEPENDENCY_FILES.includes("go.mod"));
+  });
+});
+
+describe("New Code verdict", () => {
+  it("shows the diff-aware verdict of HEAD next to the historical gate", () => {
+    const status = {
+      findings: 3,
+      gate: { passed: false, blocking: 2 },
+      newCode: {
+        passed: true,
+        headCommit: "3f1c2b9a".repeat(5),
+        blocking: 0,
+        new: 1,
+        existing: 4,
+        indeterminate: 0,
+        baseFallback: true,
+      },
+    };
+    assert.equal(
+      newCodeLine(status),
+      "New Code (HEAD 3f1c2b9): passed, 1 new, 4 existing, 0 indeterminate, " +
+        "compared with an older scanned commit",
+    );
+    const { text, tooltip } = formatStatus(status);
+    assert.ok(text.includes("\u2717 2 \u00b7 NC \u2713"));
+    assert.ok(tooltip.some((l) => l.startsWith("New Code (HEAD 3f1c2b9): passed")));
+    assert.equal(
+      newCodeLine({ newCode: { passed: false, blocking: 2, new: 2 } }),
+      "New Code: blocked (2 blocking), 2 new, 0 existing, 0 indeterminate",
+    );
+    assert.equal(newCodeLine({ findings: 1 }), undefined);
+    assert.ok(!formatStatus({ findings: 1 }).text.includes("NC"));
   });
 });
 

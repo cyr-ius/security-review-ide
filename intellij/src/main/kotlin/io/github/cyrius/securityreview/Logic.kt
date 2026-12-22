@@ -156,6 +156,14 @@ data class SecreviewStatus(
     val codebaseReviewDue: Boolean? = null,
     val codebaseReviewReasons: List<String> = emptyList(),
     val codebaseReviewLastAt: String? = null,
+    /** Diff-aware New Code verdict of HEAD, as the pipeline applied it (null: not evaluated). */
+    val newCodePassed: Boolean? = null,
+    val newCodeHead: String? = null,
+    val newCodeBlocking: Int? = null,
+    val newCodeNew: Int? = null,
+    val newCodeExisting: Int? = null,
+    val newCodeIndeterminate: Int? = null,
+    val newCodeFallback: Boolean = false,
     /** Every open finding by severity, code and vulnerable dependencies (null: server without it). */
     val summaryCode: Map<String, Int>? = null,
     val summaryDependency: Map<String, Int>? = null,
@@ -172,6 +180,19 @@ data class SecreviewStatus(
         }
         val why = if (reasons.isEmpty()) "" else " (${reasons.joinToString(", ")})"
         return "Full codebase review due$why, last one: ${codebaseReviewLastAt?.take(10) ?: "never"}"
+    }
+
+    /**
+     * Tooltip line of the New Code verdict of HEAD (the gate of the pre-push hook and of pull
+     * requests, which the historical gate may contradict), null when HEAD was not evaluated.
+     */
+    fun newCodeLine(): String? {
+        val passed = newCodePassed ?: return null
+        val head = newCodeHead?.let { " (HEAD ${it.take(7)})" } ?: ""
+        val state = if (passed) "passed" else "blocked (${newCodeBlocking ?: 0} blocking)"
+        val counts = "${newCodeNew ?: 0} new, ${newCodeExisting ?: 0} existing, ${newCodeIndeterminate ?: 0} indeterminate"
+        val fallback = if (newCodeFallback) ", compared with an older scanned commit" else ""
+        return "New Code$head: $state, $counts$fallback"
     }
 
     /** Branch whose findings are shown when it is not the current one (fallback), else null. */
@@ -216,7 +237,12 @@ data class SecreviewStatus(
         }
         val from = inheritedBase?.let { " (${Findings.branchLabel(branch, it)})" } ?: otherBranch?.let { " ($it)" } ?: ""
         val due = if (codebaseReviewDue == true) " \u00b7 review due" else ""
-        return if (error != null) "secreview: !" else "secreview: $count$gate$from$due"
+        val newCode = when (newCodePassed) {
+            true -> " \u00b7 NC \u2713"
+            false -> " \u00b7 NC \u2717"
+            null -> ""
+        }
+        return if (error != null) "secreview: !" else "secreview: $count$gate$newCode$from$due"
     }
 
     fun tooltip(): String = buildList {
@@ -242,6 +268,7 @@ data class SecreviewStatus(
             false -> add("Gate: blocked (${gateBlocking ?: "?"} blocking, fail on ${gateFailOn ?: "?"})")
             null -> add("Gate: unknown")
         }
+        newCodeLine()?.let { add(it) }
         codebaseReviewLine()?.let { add("$it: Tools > Security Review > Review the Whole Codebase") }
         if (authenticated == false) add("Not signed in")
         error?.let { add("Error: $it") }

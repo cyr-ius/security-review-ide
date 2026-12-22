@@ -173,6 +173,31 @@ class LogicTest {
     }
 
     @Test
+    fun statusShowsTheNewCodeVerdictOfHead() {
+        val status = SecreviewStatus(
+            findings = 3,
+            gatePassed = false,
+            newCodePassed = true,
+            newCodeHead = "3f1c2b9a".repeat(5),
+            newCodeNew = 1,
+            newCodeExisting = 4,
+            newCodeIndeterminate = 0,
+            newCodeFallback = true,
+        )
+        assertEquals(
+            "New Code (HEAD 3f1c2b9): passed, 1 new, 4 existing, 0 indeterminate, compared with an older scanned commit",
+            status.newCodeLine(),
+        )
+        assertEquals("secreview: 3 \u2717 \u00b7 NC \u2713", status.text())
+        assertTrue(status.tooltip().contains("New Code (HEAD 3f1c2b9): passed"))
+        assertEquals(
+            "New Code: blocked (2 blocking), 2 new, 0 existing, 0 indeterminate",
+            SecreviewStatus(newCodePassed = false, newCodeBlocking = 2, newCodeNew = 2).newCodeLine(),
+        )
+        assertNull(SecreviewStatus(findings = 1).newCodeLine())
+    }
+
+    @Test
     fun statusSaysWhenCodebaseReviewIsDue() {
         val due = SecreviewStatus(
             findings = 2,

@@ -135,6 +135,17 @@ export interface Status {
     reasons?: string[];
     lastReviewAt?: string | null;
   } | null;
+  /** Diff-aware New Code verdict of HEAD, as the pipeline applied it (absent: server without it). */
+  newCode?: {
+    passed: boolean;
+    headCommit?: string;
+    blocking?: number;
+    new?: number;
+    existing?: number;
+    indeterminate?: number;
+    baseFallback?: boolean;
+    evaluatedAt?: string | null;
+  } | null;
   /** Every open finding by group and severity (absent: server without it). */
   summary?: Summary | null;
 }
@@ -153,6 +164,24 @@ export function codebaseReviewLine(status: Status): string | undefined {
     `Full codebase review due${reasons.length ? ` (${reasons.join(", ")})` : ""}, ` +
     `last one: ${last}`
   );
+}
+
+/**
+ * Tooltip line of the diff-aware New Code verdict of HEAD (the gate of the pre-push hook and of
+ * pull requests, which the historical gate may contradict), undefined when HEAD was not evaluated.
+ */
+export function newCodeLine(status: Status): string | undefined {
+  const verdict = status.newCode;
+  if (!verdict) {
+    return undefined;
+  }
+  const head = verdict.headCommit ? ` (HEAD ${verdict.headCommit.slice(0, 7)})` : "";
+  const state = verdict.passed ? "passed" : `blocked (${verdict.blocking ?? 0} blocking)`;
+  const counts =
+    `${verdict.new ?? 0} new, ${verdict.existing ?? 0} existing, ` +
+    `${verdict.indeterminate ?? 0} indeterminate`;
+  const fallback = verdict.baseFallback ? ", compared with an older scanned commit" : "";
+  return `New Code${head}: ${state}, ${counts}${fallback}`;
 }
 
 /** Branch whose findings are shown when it is not the current one (fallback), else undefined. */
@@ -246,8 +275,9 @@ export function formatStatus(status: Status): {
       ? ` $(git-branch) ${otherBranch}`
       : "";
   const due = codebaseReviewLine(status);
+  const newCode = status.newCode ? ` \u00b7 NC ${status.newCode.passed ? "\u2713" : "\u2717"}` : "";
   const text =
-    `$(shield) secreview: ${count}${gate}${from}${due ? " $(search) review due" : ""}` +
+    `$(shield) secreview: ${count}${gate}${newCode}${from}${due ? " $(search) review due" : ""}` +
     `${status.error ? " $(warning)" : ""}`;
   const tooltip = [`Project: ${status.project ?? "?"}`, `Branch: ${status.branch ?? "?"}`];
   if (code && deps) {
@@ -273,6 +303,10 @@ export function formatStatus(status: Status): {
         ? "Gate: passed"
         : `Gate: blocked (${status.gate.blocking ?? 0} blocking, fail on ${status.gate.failOn ?? "?"})`,
     );
+  }
+  const verdict = newCodeLine(status);
+  if (verdict) {
+    tooltip.push(verdict);
   }
   if (status.authenticated === false) {
     tooltip.push('Not authenticated: run "Security Review: Set token"');

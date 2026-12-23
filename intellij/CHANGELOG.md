@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.1](https://github.com/cyr-ius/security-review-ide/compare/security-review-intellij-v0.9.0...security-review-intellij-v0.9.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **intellij:** share the sign-in between the open projects ([328d137](https://github.com/cyr-ius/security-review-ide/commit/328d137fc780e3d9c63bba23aab9ddf5d3395c1b))
+* share the sign-in between windows and open projects ([da62756](https://github.com/cyr-ius/security-review-ide/commit/da62756e52271fcd415cd7f57d45ceec62f3a918))
+
 ## [0.9.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-intellij-v0.8.1...security-review-intellij-v0.9.0) (2026-12-22)
 
 

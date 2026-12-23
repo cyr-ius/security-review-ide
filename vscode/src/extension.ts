@@ -43,9 +43,9 @@ import {
   resolveLaunch,
   validateServerUrl,
 } from "./core";
+import { REFRESH_TOKEN_KEY, type SecretParams, readSecret, storeSecret } from "./vault";
 
 const CI_TOKEN_KEY = "securityReview.ciToken";
-const REFRESH_TOKEN_KEY = "securityReview.refreshToken";
 /** Scheme of the generated documents, which are not files. */
 const PREVIEW_SCHEME = "security-review";
 const MCP_PROVIDER_ID = "securityReview.mcp";
@@ -153,6 +153,8 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
       minSeverity: settings.minSeverity,
       refreshMinutes: settings.refreshMinutes,
       fallbackBranch: settings.fallbackBranch || undefined,
+      // The windows share one sign-in: the server reads the vault before it renews the tokens.
+      readSecret: true,
     },
     synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher("**/.git/HEAD") },
   };
@@ -172,19 +174,11 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
     notifyCodebaseReview(status);
     void loadFindings(next);
   });
-  next.onRequest(
-    "secreview/storeSecret",
-    async (params: { name?: string; value?: string | null }) => {
-      if (params?.name !== "refreshToken") {
-        throw new Error("Unsupported secret name");
-      }
-      if (typeof params.value === "string" && params.value) {
-        await context.secrets.store(REFRESH_TOKEN_KEY, params.value);
-      } else {
-        await context.secrets.delete(REFRESH_TOKEN_KEY);
-      }
-      return null;
-    },
+  next.onRequest("secreview/storeSecret", (params: SecretParams) =>
+    storeSecret(context.secrets, params),
+  );
+  next.onRequest("secreview/readSecret", (params: SecretParams) =>
+    readSecret(context.secrets, params),
   );
   client = next;
   try {
@@ -764,6 +758,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const register = (id: string, fn: (...args: any[]) => unknown) =>
     context.subscriptions.push(vscode.commands.registerCommand(id, fn));
+
+  // Signed in or out, or tokens renewed, in any window: the server reads the vault again.
+  // The notification never holds the secret.
+  context.subscriptions.push(
+    context.secrets.onDidChange(({ key }) => {
+      if (key === REFRESH_TOKEN_KEY && client?.isRunning()) {
+        client.sendNotification("secreview/secretChanged", {}).catch((error: unknown) => {
+          output.warn(`secreview/secretChanged: ${String(error)}`);
+        });
+      }
+    }),
+  );
 
   register("securityReview.setToken", async () => {
     const value = await vscode.window.showInputBox({

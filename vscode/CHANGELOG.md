@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.2](https://github.com/cyr-ius/security-review-ide/compare/security-review-vscode-v1.0.1...security-review-vscode-v1.0.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* share the sign-in between windows and open projects ([da62756](https://github.com/cyr-ius/security-review-ide/commit/da62756e52271fcd415cd7f57d45ceec62f3a918))
+* **vscode:** share the sign-in between the windows ([01ea6cb](https://github.com/cyr-ius/security-review-ide/commit/01ea6cb9aec9850e4d14c8f41d0f55a50c1db887))
+
 ## [1.0.1](https://github.com/cyr-ius/security-review-ide/compare/security-review-vscode-v1.0.0...security-review-vscode-v1.0.1) (2026-12-22)
 
 

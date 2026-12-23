@@ -120,6 +120,8 @@ fun initializationOptions(s: ServerSettings): Map<String, Any> {
     normalizeFallbackBranches(s.fallbackBranch).takeIf { it.isNotEmpty() }?.let {
         options["fallbackBranch"] = it
     }
+    // The open projects share one sign-in: the server reads it before it renews the tokens.
+    options["readSecret"] = true
     return options
 }
 

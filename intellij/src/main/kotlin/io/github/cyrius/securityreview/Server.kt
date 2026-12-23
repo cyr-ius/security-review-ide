@@ -4,6 +4,7 @@ import com.google.gson.JsonObject
 import com.intellij.execution.configurations.PathEnvironmentVariableUtil
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.vfs.VirtualFile
 import com.redhat.devtools.lsp4ij.LanguageServerFactory
 import com.redhat.devtools.lsp4ij.LanguageServerManager
@@ -34,6 +35,10 @@ interface SecreviewServerApi : LanguageServer {
     /** Open findings read by the last refresh, for the Security Review tool window. */
     @JsonRequest("secreview/findings")
     fun findings(): CompletableFuture<JsonObject>
+
+    /** The sign-in secret changed in another project: the server reads it again. */
+    @JsonNotification("secreview/secretChanged")
+    fun secretChanged(params: JsonObject)
 }
 
 /** Starts `security-review-ci lsp`; tokens go through the process environment only. */
@@ -57,7 +62,7 @@ class SecreviewConnectionProvider(private val project: Project) : ProcessStreamC
     }
 }
 
-/** Handles the contract's custom messages: `secreview/status` and `secreview/storeSecret`. */
+/** Handles the contract's custom messages: `secreview/status`, `secreview/storeSecret` and `secreview/readSecret`. */
 class SecreviewLanguageClient(project: Project) : LanguageClientImpl(project) {
     @JsonNotification("secreview/status")
     fun status(params: JsonObject) {
@@ -67,19 +72,39 @@ class SecreviewLanguageClient(project: Project) : LanguageClientImpl(project) {
 
     @JsonRequest("secreview/storeSecret")
     fun storeSecret(params: JsonObject): CompletableFuture<Any?> {
-        val name = params.get("name")?.takeIf { it.isJsonPrimitive }?.asString
-        if (name != KEY_REFRESH_TOKEN) {
-            LOG.warn("secreview/storeSecret: unsupported secret name ignored")
-            return CompletableFuture.completedFuture(null)
+        val stored = SecretRequests.store(params) { Secrets.set(KEY_REFRESH_TOKEN, it) }
+        if (stored) {
+            notifyOtherProjects()
+        } else {
+            LOG.warn("secreview/storeSecret: unsupported name or value too long, ignored")
         }
-        val raw = params.get("value")
-        val value = if (raw == null || raw.isJsonNull) null else raw.takeIf { it.isJsonPrimitive }?.asString
-        if (value != null && value.length > MAX_SECRET_LENGTH) {
-            LOG.warn("secreview/storeSecret: value too long, ignored")
-            return CompletableFuture.completedFuture(null)
-        }
-        Secrets.set(KEY_REFRESH_TOKEN, value)
         return CompletableFuture.completedFuture(null)
+    }
+
+    /** The secret as it is now in the PasswordSafe, null when signed out. */
+    @JsonRequest("secreview/readSecret")
+    fun readSecret(params: JsonObject): CompletableFuture<Any?> = try {
+        CompletableFuture.completedFuture(SecretRequests.read(params) { Secrets.get(KEY_REFRESH_TOKEN) })
+    } catch (e: IllegalArgumentException) {
+        CompletableFuture.failedFuture(e)
+    }
+
+    /**
+     * Tells the running servers of the other open projects that the sign-in changed: they read the
+     * PasswordSafe again. The notification never holds the secret.
+     */
+    private fun notifyOtherProjects() {
+        for (other in ProjectManager.getInstance().openProjects) {
+            if (other == project || other.isDisposed) continue
+            val manager = LanguageServerManager.getInstance(other)
+            if (manager.getServerStatus(SERVER_ID) != ServerStatus.started) continue
+            manager.getLanguageServer(SERVER_ID).thenAccept { item ->
+                (item?.server as? SecreviewServerApi)?.secretChanged(JsonObject())
+            }.exceptionally {
+                LOG.warn("secreview/secretChanged failed: ${it.javaClass.simpleName}")
+                null
+            }
+        }
     }
 
     override fun handleServerStatusChanged(serverStatus: ServerStatus) {
@@ -88,9 +113,31 @@ class SecreviewLanguageClient(project: Project) : LanguageClientImpl(project) {
             SecreviewStatusService.getInstance(project).update(null)
         }
     }
+}
 
-    private companion object {
-        const val MAX_SECRET_LENGTH = 16_384
+/**
+ * Requests of the server on the sign-in secret, shared by the projects of the IDE. Only this
+ * secret is served, never the `ci` token.
+ */
+object SecretRequests {
+    const val MAX_SECRET_LENGTH = 16_384
+
+    private fun isSignIn(params: JsonObject): Boolean =
+        params.get("name")?.takeIf { it.isJsonPrimitive }?.asString == KEY_REFRESH_TOKEN
+
+    /** `secreview/storeSecret`: false when refused; a null value erases the secret. */
+    fun store(params: JsonObject, set: (String?) -> Unit): Boolean {
+        if (!isSignIn(params)) return false
+        val value = params.get("value")?.takeIf { it.isJsonPrimitive }?.asString
+        if (value != null && value.length > MAX_SECRET_LENGTH) return false
+        set(value)
+        return true
+    }
+
+    /** `secreview/readSecret`: an error for another name, as null would mean "signed out". */
+    fun read(params: JsonObject, get: () -> String?): String? {
+        require(isSignIn(params)) { "Unsupported secret name" }
+        return get()
     }
 }
 

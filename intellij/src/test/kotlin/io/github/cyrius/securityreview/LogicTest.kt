@@ -1,5 +1,6 @@
 package io.github.cyrius.securityreview
 
+import com.google.gson.JsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -63,13 +64,31 @@ class LogicTest {
     fun optionsAndEnvironmentKeepSecretsApart() {
         val opts = initializationOptions(ServerSettings(controllerUrl = "https://c.example/", project = "p", minSeverity = "bogus"))
         assertEquals(
-            setOf("controllerUrl", "project", "scanOnSave", "minSeverity", "refreshMinutes"),
+            setOf("controllerUrl", "project", "scanOnSave", "minSeverity", "refreshMinutes", "readSecret"),
             opts.keys,
         )
         assertEquals("https://c.example", opts["controllerUrl"])
         assertEquals("low", opts["minSeverity"])
         assertEquals(mapOf("SECREVIEW_CI_TOKEN" to "t"), serverEnvironment("t", null))
         assertTrue(serverEnvironment(" ", "").isEmpty())
+    }
+
+    @Test
+    fun onlyTheCurrentSignInSecretIsServed() {
+        fun params(name: String, value: String? = null) = JsonObject().apply {
+            addProperty("name", name)
+            addProperty("value", value)
+        }
+        var secret: String? = "s1"
+        assertEquals("s1", SecretRequests.read(params("refreshToken")) { secret })
+        assertTrue(SecretRequests.store(params("refreshToken", "s2")) { secret = it })
+        assertEquals("s2", SecretRequests.read(params("refreshToken")) { secret })
+        assertFalse(SecretRequests.store(params("ciToken", "x")) { secret = it })
+        assertFailsWith<IllegalArgumentException> { SecretRequests.read(params("ciToken")) { secret } }
+        assertFalse(SecretRequests.store(params("refreshToken", "x".repeat(20_000))) { secret = it })
+        assertEquals("s2", secret)
+        assertTrue(SecretRequests.store(params("refreshToken")) { secret = it })
+        assertNull(SecretRequests.read(params("refreshToken")) { secret })
     }
 
     @Test

@@ -81,6 +81,7 @@ object AgentPrompt {
         }
         val what = when (review) {
             McpReview.CODEBASE -> "Review of the whole codebase"
+            McpReview.CHANGES -> "Review of the changes before the push"
             McpReview.DEPENDENCIES -> "Dependency review"
             else -> "Security review"
         }
@@ -109,6 +110,19 @@ class ReviewFileAction : AnAction() {
             lines = start..end
         }
         AgentPrompt.request(project, McpReview.SECURITY, files, lines)
+    }
+}
+
+/** Review of what a push would send, commits made by hand included. */
+class ReviewChangesAction : AnAction() {
+    override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
+
+    override fun update(e: AnActionEvent) {
+        e.presentation.isEnabledAndVisible = e.project != null
+    }
+
+    override fun actionPerformed(e: AnActionEvent) {
+        AgentPrompt.request(e.project ?: return, McpReview.CHANGES)
     }
 }
 

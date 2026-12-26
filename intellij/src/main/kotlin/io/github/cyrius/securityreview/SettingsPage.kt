@@ -49,9 +49,10 @@ class SecreviewConfigurable : BoundConfigurable("Security Review") {
                 textField().bindText(s::fallbackBranch).columns(COLUMNS_MEDIUM)
                     .comment("Base branches to inherit findings from, comma separated, in order of preference; empty: detected from the git history.")
             }
-            row("Review each commit:") {
-                comboBox(REVIEW_ON_COMMIT).bindItem({ s.reviewOnCommit }, { s.reviewOnCommit = it ?: "ask" })
-                    .comment("off, ask (offer to copy the review prompt) or auto (copy it), for your coding agent.")
+            // DEPRECATED(remove-in=1.0.0): this row, with State.reviewOnCommit
+            row("Review each commit (deprecated):") {
+                comboBox(REVIEW_ON_COMMIT).bindItem({ s.reviewOnCommit }, { s.reviewOnCommit = it ?: "off" })
+                    .comment("off, ask (offer to copy the review prompt) or auto (copy it), for your coding agent. Removed in the next major version: use Tools > Security Review > Review My Changes Before the Push (Agent).")
             }
             row("Server path:") {
                 textField().bindText(s::serverPath).columns(COLUMNS_MEDIUM).align(AlignX.FILL)

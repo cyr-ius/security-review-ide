@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-intellij-v0.9.1...security-review-intellij-v0.10.0) (2026-12-26)
+
+
+### Features
+
+* **intellij:** review my changes before the push, and deprecate the review of each commit ([d87cbcd](https://github.com/cyr-ius/security-review-ide/commit/d87cbcd6a59a703cc9b1efd54d09922e42937f63))
+
 ## [0.9.1](https://github.com/cyr-ius/security-review-ide/compare/security-review-intellij-v0.9.0...security-review-intellij-v0.9.1) (2026-12-23)
 
 

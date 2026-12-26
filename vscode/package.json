@@ -2,7 +2,7 @@
   "name": "security-review",
   "displayName": "Security Review",
   "description": "Security Review findings in the editor: diagnostics, scan on save, hidden-text detection, reviews by your coding agent and MCP server declaration.",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "publisher": "cyr-ius",
   "license": "Apache-2.0",
   "icon": "images/icon.png",

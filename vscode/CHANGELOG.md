@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.1.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-vscode-v1.0.2...security-review-vscode-v1.1.0) (2026-12-26)
+
+
+### Features
+
+* **vscode:** review my changes before the push, and deprecate reviewOnCommit ([8579b87](https://github.com/cyr-ius/security-review-ide/commit/8579b872bd8cb01c6675924f28132b759f4e1707))
+
+
+### Bug Fixes
+
+* **vscode:** request the review of the commits once, in the window that saw them ([d97ea84](https://github.com/cyr-ius/security-review-ide/commit/d97ea84bfd132de78a31bf27a1e8a931874c9adf))
+
 ## [1.0.2](https://github.com/cyr-ius/security-review-ide/compare/security-review-vscode-v1.0.1...security-review-vscode-v1.0.2) (2026-12-23)
 
 

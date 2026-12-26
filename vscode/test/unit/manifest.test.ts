@@ -33,6 +33,7 @@ describe("review commands", () => {
     const commands = manifest.contributes.commands.map((c: { command: string }) => c.command);
     for (const id of [
       "securityReview.reviewFile",
+      "securityReview.reviewChanges",
       "securityReview.reviewDependencies",
       "securityReview.reviewCodebase",
       "securityReview.menu",
@@ -49,6 +50,17 @@ describe("review commands", () => {
       assert.ok(regex.test(name), name);
     }
     assert.ok(!regex.test("package.py") && !regex.test("xpackage.json"));
+  });
+});
+
+describe("reviewOnCommit setting", () => {
+  it("is off by default and deprecated in favor of the review before the push", () => {
+    const setting = manifest.contributes.configuration.properties["securityReview.reviewOnCommit"];
+    assert.equal(setting.default, "off");
+    const command = manifest.contributes.commands.find(
+      (c: { command: string }) => c.command === "securityReview.reviewChanges",
+    );
+    assert.ok(setting.markdownDeprecationMessage.includes(command.title));
   });
 });
 

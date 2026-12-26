@@ -12,6 +12,7 @@ import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
+// DEPRECATED(remove-in=1.0.0): this file and securityReview-git.xml, with State.reviewOnCommit
 /**
  * After a commit (made in the IDE or in a terminal), offers to copy the review prompt for the coding
  * agent. Loaded only with the Git plugin (`securityReview-git.xml`). IntelliJ has no stable API to

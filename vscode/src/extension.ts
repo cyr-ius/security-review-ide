@@ -11,6 +11,7 @@ import {
   DEPENDENCY_FILES,
   type GroupNode,
   type ListedFinding,
+  MAX_REVIEW_COMMITS,
   MAX_REVIEW_FILES,
   type McpReview,
   MIN_SERVER_VERSION,
@@ -23,10 +24,10 @@ import {
   type Status,
   buildFixPrompt,
   fixActionTitle,
+  buildChangesReviewPrompt,
   buildMcpReviewPrompt,
   buildReviewPrompt,
   codebaseReviewLine,
-  commitFromReflog,
   findingLink,
   findingLocation,
   findingMarkdown,
@@ -43,6 +44,7 @@ import {
   resolveLaunch,
   validateServerUrl,
 } from "./core";
+import { CommitWatch, UNFOCUSED_MS, claimCommit, pruneClaims } from "./commits";
 import { REFRESH_TOKEN_KEY, type SecretParams, readSecret, storeSecret } from "./vault";
 
 const CI_TOKEN_KEY = "securityReview.ciToken";
@@ -50,6 +52,8 @@ const CI_TOKEN_KEY = "securityReview.ciToken";
 const PREVIEW_SCHEME = "security-review";
 const MCP_PROVIDER_ID = "securityReview.mcp";
 const CLAUDE_CODE_ID = "anthropic.claude-code";
+/** Command of Claude Code: `(sessionId, prompt)`, new session with the prompt pre-filled. */
+const CLAUDE_CODE_OPEN = "claude-vscode.primaryEditor.open";
 /** Settings read by the LSP server: a change restarts it. */
 const SERVER_KEYS = [
   "controllerUrl",
@@ -281,17 +285,12 @@ function registerMcpProvider(context: vscode.ExtensionContext): void {
 
 function reviewSettings(): { mode: ReviewOnCommit; agent: ReviewAgent } {
   const cfg = vscode.workspace.getConfiguration("securityReview");
-  const mode = cfg.get<string>("reviewOnCommit", "ask");
+  const mode = cfg.get<string>("reviewOnCommit", "off");
   const agent = cfg.get<string>("reviewAgent", "copilot");
   return {
     mode: (REVIEW_ON_COMMIT as readonly string[]).includes(mode) ? (mode as ReviewOnCommit) : "off",
     agent: (REVIEW_AGENTS as readonly string[]).includes(agent) ? (agent as ReviewAgent) : "copilot",
   };
-}
-
-/** Hand the review of a commit to the coding agent; it never sends anything itself. */
-async function launchReview(sha: string, agent: ReviewAgent, send: boolean): Promise<void> {
-  await sendToAgent(buildReviewPrompt(sha, readSettings().project), agent, send);
 }
 
 /**
@@ -310,13 +309,10 @@ async function sendToAgent(prompt: string, agent: ReviewAgent, send: boolean): P
       return;
     }
     if (vscode.extensions.getExtension(CLAUDE_CODE_ID)) {
-      // Documented URI handler of Claude Code: it pre-fills the prompt, never submits it.
-      const uri = vscode.Uri.parse(
-        `${vscode.env.uriScheme}://${CLAUDE_CODE_ID}/open?prompt=${encodeURIComponent(prompt)}`,
-      );
-      if (await vscode.env.openExternal(uri)) {
-        return;
-      }
+      // Not its URI handler: VS Code gives a URI to the last active window, which may show
+      // another project. A command always runs in this window.
+      await vscode.commands.executeCommand(CLAUDE_CODE_OPEN, undefined, prompt);
+      return;
     }
   } catch (error) {
     output.warn(`Review request: ${String(error)}`);
@@ -398,6 +394,35 @@ async function reviewDependencies(uri?: vscode.Uri, uris?: vscode.Uri[]): Promis
     return;
   }
   await requestMcpReview("dependency-review", files);
+}
+
+/** Repository of the active file, else the only one, else the one the user picks. */
+async function currentRepository(): Promise<string | undefined> {
+  const api = await gitApi();
+  const active = vscode.window.activeTextEditor?.document.uri;
+  const roots = (api?.repositories ?? []).map(({ rootUri }) => rootUri);
+  const root = (active && api?.getRepository(active)?.rootUri) ?? roots[0];
+  if (!root) {
+    // Without the Git extension, the agent finds the repository of the workspace itself
+    return "";
+  }
+  if (roots.length < 2 || (active && api?.getRepository(active))) {
+    return path.posix.basename(root.path);
+  }
+  const picked = await vscode.window.showQuickPick(
+    roots.map((uri) => ({ label: path.posix.basename(uri.path), description: uri.fsPath })),
+    { title: "Security Review: repository of the changes to review" },
+  );
+  return picked?.label;
+}
+
+/** Review of what a push would send, commits made by hand included. */
+async function reviewChanges(): Promise<void> {
+  const repository = await currentRepository();
+  if (repository !== undefined) {
+    const prompt = buildChangesReviewPrompt(readSettings().project, repository);
+    await sendToAgent(prompt, reviewSettings().agent, true);
+  }
 }
 
 async function reviewCodebase(): Promise<void> {
@@ -710,43 +735,121 @@ class FixProvider implements vscode.CodeActionProvider {
   }
 }
 
-/** Watch the reflog of each repository and offer (or start) an agent review after a commit. */
+/** The part of the API of the built-in Git extension used here. */
+interface GitApi {
+  repositories: { rootUri: vscode.Uri }[];
+  getRepository(
+    uri: vscode.Uri,
+  ): { rootUri: vscode.Uri; getCommit(ref: string): Promise<{ message: string }> } | null;
+  onDidOpenRepository: vscode.Event<{ rootUri: vscode.Uri }>;
+}
+
+async function gitApi(): Promise<GitApi | undefined> {
+  try {
+    const git = vscode.extensions.getExtension<{ getAPI(version: 1): GitApi }>("vscode.git");
+    return (await git?.activate())?.getAPI(1);
+  } catch (error) {
+    // Git extension disabled: the commits are still seen, without their message
+    output.info(`Git extension unavailable: ${String(error)}`);
+    return undefined;
+  }
+}
+
+// DEPRECATED(remove-in=2.0.0): requestCommitReview and registerReviewOnCommit, with the setting
+// reviewOnCommit and the files kept in globalStorageUri/reviewed-commits.
+/** Offer (or start) one agent review for new commits, in this window. */
+async function requestCommitReview(repository: string, shas: string[]): Promise<void> {
+  const { mode, agent } = reviewSettings();
+  const name = path.posix.basename(vscode.Uri.parse(repository).path);
+  const prompt = buildReviewPrompt(shas, readSettings().project, name);
+  if (mode === "auto") {
+    await sendToAgent(prompt, agent, true);
+    return;
+  }
+  const what =
+    shas.length === 1
+      ? `commit ${shas[0].slice(0, 12)}`
+      : shas.length > MAX_REVIEW_COMMITS
+        ? `the last ${MAX_REVIEW_COMMITS} of ${shas.length} new commits`
+        : `${shas.length} new commits`;
+  const choice = await vscode.window.showInformationMessage(
+    `Security Review: review ${what} of ${name} with the agent?`,
+    "Review",
+    "Copy prompt",
+  );
+  if (choice === "Review") {
+    await sendToAgent(prompt, agent, true);
+  } else if (choice === "Copy prompt") {
+    await vscode.env.clipboard.writeText(prompt);
+  }
+}
+
+/** Watch the reflog of each repository (known by the URI of its root) for new commits. */
 function registerReviewOnCommit(context: vscode.ExtensionContext): void {
-  const handled = new Set<string>();
-  const onReflog = async (uri: vscode.Uri): Promise<void> => {
-    const { mode, agent } = reviewSettings();
-    if (mode === "off") {
-      return;
-    }
-    let sha: string | undefined;
-    try {
-      sha = commitFromReflog(new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)));
-    } catch {
-      return;
-    }
-    if (!sha || handled.has(sha)) {
-      return;
-    }
-    handled.add(sha);
-    if (mode === "auto") {
-      await launchReview(sha, agent, true);
-      return;
-    }
-    const choice = await vscode.window.showInformationMessage(
-      `Security Review: review commit ${sha.slice(0, 12)} with the agent?`,
-      "Review",
-      "Copy prompt",
-    );
-    if (choice === "Review") {
-      await launchReview(sha, agent, true);
-    } else if (choice === "Copy prompt") {
-      await vscode.env.clipboard.writeText(buildReviewPrompt(sha, readSettings().project));
-    }
+  const claims = vscode.Uri.joinPath(context.globalStorageUri, "reviewed-commits").fsPath;
+  const git = gitApi();
+  const stateKey = (repository: string) => `securityReview.lastCommit:${repository}`;
+  const watch = new CommitWatch({
+    readReflog: async (repository) => {
+      const uri = vscode.Uri.joinPath(vscode.Uri.parse(repository), ".git", "logs", "HEAD");
+      try {
+        return new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
+      } catch {
+        return undefined;
+      }
+    },
+    getLastSeen: (repository) => context.workspaceState.get<string>(stateKey(repository)),
+    setLastSeen: (repository, sha) => context.workspaceState.update(stateKey(repository), sha),
+    commitMessage: async (repository, sha) => {
+      try {
+        const root = vscode.Uri.parse(repository);
+        return (await (await git)?.getRepository(root)?.getCommit(sha))?.message;
+      } catch {
+        return undefined;
+      }
+    },
+    claim: async (repository, sha) => {
+      try {
+        return await claimCommit(claims, repository, sha);
+      } catch (error) {
+        // Better asked twice than never
+        output.warn(`Commit shared between the windows: ${String(error)}`);
+        return true;
+      }
+    },
+    enabled: () => reviewSettings().mode !== "off",
+    extraDelay: () => (vscode.window.state.focused ? 0 : UNFOCUSED_MS),
+    request: (repository, shas) => {
+      requestCommitReview(repository, shas).catch((error: unknown) => {
+        output.warn(`Review of the commits: ${String(error)}`);
+      });
+    },
+    log: (message) => output.info(message),
+  });
+  const start = (root: vscode.Uri) => {
+    watch.start(root.toString()).catch((error: unknown) => {
+      output.warn(`Last commit of ${root.path}: ${String(error)}`);
+    });
   };
+  const onReflog = (uri: vscode.Uri) =>
+    watch.changed(vscode.Uri.joinPath(uri, "..", "..", "..").toString());
   const watcher = vscode.workspace.createFileSystemWatcher("**/.git/logs/HEAD", false, false, true);
-  watcher.onDidCreate((uri) => void onReflog(uri));
-  watcher.onDidChange((uri) => void onReflog(uri));
-  context.subscriptions.push(watcher);
+  watcher.onDidCreate(onReflog);
+  watcher.onDidChange(onReflog);
+  context.subscriptions.push(watch, watcher);
+
+  for (const folder of vscode.workspace.workspaceFolders ?? []) {
+    start(folder.uri);
+  }
+  void git.then((api) => {
+    if (api) {
+      api.repositories.forEach(({ rootUri }) => start(rootUri));
+      context.subscriptions.push(api.onDidOpenRepository(({ rootUri }) => start(rootUri)));
+    }
+  });
+  pruneClaims(claims, Date.now()).catch((error: unknown) => {
+    output.warn(`Old commits: ${String(error)}`);
+  });
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
@@ -798,6 +901,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     return runServerCommand("secreview.scanFile", uri.toString());
   });
   register("securityReview.reviewFile", reviewFile);
+  register("securityReview.reviewChanges", reviewChanges);
   register("securityReview.reviewDependencies", reviewDependencies);
   register("securityReview.reviewCodebase", reviewCodebase);
   register("securityReview.menu", showMenu);

@@ -6,7 +6,7 @@
     <description><![CDATA[
         Shows the open findings of a Security Review Controller server in the editor: problems at the recorded
         line, the project gate in the status bar, scan on save, hidden-text detection and the review
-        prompt of each new commit for your coding agent.
+        requests for your coding agent.
         The plugin starts the <code>security-review-ci lsp</code> language server and keeps your token in the IDE
         password safe. Triage stays in the web interface.
     ]]></description>
@@ -52,6 +52,8 @@
                 <add-to-group group-id="EditorPopupMenu" anchor="last"/>
                 <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
             </action>
+            <action id="SecurityReview.ReviewChanges" class="io.github.cyrius.securityreview.ReviewChangesAction" icon="AllIcons.Actions.Commit"
+                    text="Review My Changes Before the Push (Agent)" description="Copy the request of a security review of the changes to push for your coding agent"/>
             <action id="SecurityReview.ReviewDependencies" class="io.github.cyrius.securityreview.ReviewDependenciesAction" icon="AllIcons.Nodes.PpLib"
                     text="Dependency Review (Agent)" description="Copy the request of a review of the manifests and lockfiles for your coding agent">
                 <add-to-group group-id="EditorPopupMenu" anchor="last"/>

@@ -1,0 +1,13 @@
+{
+  "name": "claude-code",
+  "publisher": "anthropic",
+  "description": "Fake Claude Code extension of the integration tests: records the prompts it receives.",
+  "version": "0.0.0",
+  "private": true,
+  "engines": { "vscode": "^1.101.0" },
+  "main": "./extension.js",
+  "activationEvents": ["onUri"],
+  "contributes": {
+    "commands": [{ "command": "claude-vscode.primaryEditor.open", "title": "Open in Primary Editor" }]
+  }
+}

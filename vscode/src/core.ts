@@ -342,55 +342,71 @@ export function menuItems(configured: boolean, authenticated?: boolean): MenuIte
   return [
     { label: "$(refresh) Refresh findings", command: "securityReview.refresh" },
     { label: "$(file-code) Security review of the current file", command: "securityReview.reviewFile" },
+    {
+      label: "$(git-commit) Review my changes before the push",
+      command: "securityReview.reviewChanges",
+    },
     { label: "$(package) Dependency review", command: "securityReview.reviewDependencies" },
     { label: "$(search) Review the whole codebase", command: "securityReview.reviewCodebase" },
     { label: "$(file-text) Report of the findings", command: "securityReview.showReport" },
   ];
 }
 
+// DEPRECATED(remove-in=2.0.0): the setting reviewOnCommit, with REVIEW_ON_COMMIT, ReviewOnCommit,
+// MAX_REVIEW_COMMITS and buildReviewPrompt. Replaced by buildChangesReviewPrompt.
 export const REVIEW_ON_COMMIT = ["off", "ask", "auto"] as const;
 export type ReviewOnCommit = (typeof REVIEW_ON_COMMIT)[number];
 export const REVIEW_AGENTS = ["copilot", "claude-code"] as const;
 export type ReviewAgent = (typeof REVIEW_AGENTS)[number];
 
-const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+/** Full SHA-1 or SHA-256 of a commit. */
+export const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+/** Name of a project or repository that is safe in a request to the agent. */
+const SAFE_NAME = /^[A-Za-z0-9._-]{1,100}$/;
+
+/** Most commits named in one review request. */
+export const MAX_REVIEW_COMMITS = 20;
 
 /**
- * SHA of the commit recorded by the last line of `.git/logs/HEAD` when that line is a commit
- * (`commit`, `commit (amend)`, `commit (initial)`, `commit (merge)`), `undefined` otherwise
- * (checkout, pull, rebase, reset...). Reflog line: `<old> <new> <who> <time> <tz>\t<message>`.
+ * Request sent to the coding agent to review commits (oldest first) with the Security Review
+ * MCP server. Only the validated SHAs, the project setting and the checked folder name of the
+ * repository go in: never the commit message nor any text of the files, which could carry
+ * instructions for the agent.
  */
-export function commitFromReflog(reflog: string): string | undefined {
-  const lines = reflog.split("\n").filter((line) => line.trim());
-  const last = lines.at(-1);
-  if (!last) {
-    return undefined;
+export function buildReviewPrompt(shas: string[], project: string, repository = ""): string {
+  if (shas.length === 0 || shas.some((sha) => !SHA.test(sha))) {
+    throw new Error("Invalid commit SHA");
   }
-  const tab = last.indexOf("\t");
-  if (tab < 0 || !/^commit( \((amend|initial|merge)\))?:/.test(last.slice(tab + 1))) {
-    return undefined;
-  }
-  const sha = last.split(" ")[1];
-  return sha && SHA.test(sha) ? sha : undefined;
+  const listed = shas.slice(-MAX_REVIEW_COMMITS);
+  const last = listed[listed.length - 1];
+  const name = SAFE_NAME.test(project.trim()) ? project.trim() : "the name of the repository";
+  const where = SAFE_NAME.test(repository) ? ` of the repository \`${repository}\`` : "";
+  const what =
+    listed.length === 1 ? `commit ${last}${where}` : `the last ${listed.length} commits${where}`;
+  return (
+    `Security review of ${what}: read the change with \`git show ${listed.join(" ")}\`` +
+    `${where ? " in this repository" : ""}, then follow ` +
+    "the `security-review` prompt of the Security Review MCP server on it (`request_project`, " +
+    "`scan_code` on each changed file, `get_review_checklist`), and call `save_security_report` " +
+    `once with project ${name}, the current branch and commit ${last}.`
+  );
 }
 
 /**
- * Request sent to the coding agent to review a commit with the Security Review MCP server.
- * Only the validated SHA and the project setting go in: never the commit message nor any
- * repository text, which could carry instructions for the agent.
+ * Request sent to the coding agent to review everything that a push would send, and what is not
+ * committed yet. Only the project setting and the checked folder name of the repository go in:
+ * the agent reads the changes itself.
  */
-export function buildReviewPrompt(sha: string, project: string): string {
-  if (!SHA.test(sha)) {
-    throw new Error("Invalid commit SHA");
-  }
-  const name = /^[A-Za-z0-9._-]{1,100}$/.test(project.trim())
-    ? project.trim()
-    : "the name of the repository";
+export function buildChangesReviewPrompt(project: string, repository = ""): string {
+  const name = SAFE_NAME.test(project.trim()) ? project.trim() : "the name of the repository";
+  const where = SAFE_NAME.test(repository) ? ` of the repository \`${repository}\`` : "";
   return (
-    `Security review of commit ${sha}: read the change with \`git show ${sha}\`, then follow ` +
-    "the `security-review` prompt of the Security Review MCP server on it (`request_project`, " +
-    "`scan_code` on each changed file, `get_review_checklist`), and call `save_security_report` " +
-    `once with project ${name}, the current branch and commit ${sha}.`
+    `Security review of my changes before the push${where}: read in depth the whole change, all ` +
+    "commits together (`git diff @{upstream}...HEAD`, or against the default branch without an " +
+    "upstream) and what is not committed yet (`git status`, `git diff HEAD`), then follow the " +
+    "`security-review` prompt of the Security Review MCP server on it (`request_project` first, " +
+    `then \`scan_changes\`), and call \`save_security_report\` once with project ${name}, the ` +
+    "current branch and the commit of HEAD. Do not push."
   );
 }
 

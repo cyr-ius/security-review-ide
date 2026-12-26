@@ -12,6 +12,7 @@ describe("Security Review extension", () => {
       "securityReview.refresh",
       "securityReview.scanFile",
       "securityReview.reviewFile",
+      "securityReview.reviewChanges",
       "securityReview.reviewDependencies",
       "securityReview.reviewCodebase",
       "securityReview.menu",

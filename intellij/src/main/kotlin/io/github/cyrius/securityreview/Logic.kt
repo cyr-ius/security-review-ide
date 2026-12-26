@@ -278,6 +278,7 @@ data class SecreviewStatus(
     }.joinToString("\n")
 }
 
+// DEPRECATED(remove-in=1.0.0): REVIEW_ON_COMMIT and CommitReview, with State.reviewOnCommit
 val REVIEW_ON_COMMIT = listOf("off", "ask", "auto")
 
 /** Review of a commit by the coding agent: pure parts, shared with the VS Code extension. */
@@ -317,6 +318,9 @@ object McpReview {
     const val SECURITY = "security-review"
     const val DEPENDENCIES = "dependency-review"
     const val CODEBASE = "codebase-review"
+
+    /** Review of the changes to push: `security-review` prompt, without a list of files. */
+    const val CHANGES = "changes"
     const val MAX_FILES = 20
 
     /** Manifests and lockfiles offered to the `dependency-review` prompt (file names). */
@@ -356,6 +360,14 @@ object McpReview {
         if (review == CODEBASE) {
             return "Security review of the whole repository: follow the `codebase-review` prompt of the " +
                 "Security Review MCP server (it starts with `request_project`), $save"
+        }
+        if (review == CHANGES) {
+            return "Security review of my changes before the push: read in depth the whole change, all " +
+                "commits together (`git diff @{upstream}...HEAD`, or against the default branch without an " +
+                "upstream) and what is not committed yet (`git status`, `git diff HEAD`), then follow the " +
+                "`security-review` prompt of the Security Review MCP server on it (`request_project` first, " +
+                "then `scan_changes`), and call `save_security_report` once with project $name, the " +
+                "current branch and the commit of HEAD. Do not push."
         }
         require(review == SECURITY || review == DEPENDENCIES) { "Unknown review" }
         val checked = files.map(::safePath)

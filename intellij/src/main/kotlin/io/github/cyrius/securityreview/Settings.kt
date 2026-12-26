@@ -26,7 +26,8 @@ class SecreviewSettings : PersistentStateComponent<SecreviewSettings.State> {
         var refreshMinutes: Int = 10
         var fallbackBranch: String = ""
         var serverPath: String = ""
-        var reviewOnCommit: String = "ask"
+        // DEPRECATED(remove-in=1.0.0): replaced by the action "Review My Changes Before the Push (Agent)"
+        var reviewOnCommit: String = "off"
     }
 
     private var state = State()

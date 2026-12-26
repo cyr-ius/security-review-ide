@@ -46,6 +46,14 @@ describe("Review of the commits", function () {
     assert.deepEqual(claude.uris, []);
   });
 
+  it("hands the review of the changes before the push to Claude Code, in this window", async () => {
+    const before = claude.prompts.length;
+    await vscode.commands.executeCommand("securityReview.reviewChanges");
+    assert.equal(claude.prompts.length, before + 1);
+    assert.ok(claude.prompts[before].includes(`before the push of the repository \`${path.basename(root)}\``));
+    assert.deepEqual(claude.uris, []);
+  });
+
   it("copies the request when Claude Code refuses it, without opening a URI", async () => {
     claude.fail = true;
     const sha = commit("fourth");

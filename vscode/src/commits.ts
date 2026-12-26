@@ -1,3 +1,5 @@
+// DEPRECATED(remove-in=2.0.0): this whole file, with the setting reviewOnCommit.
+//
 // Which commits to hand to the coding agent, and when. Pure: no vscode import, so that it is
 // unit tested.
 

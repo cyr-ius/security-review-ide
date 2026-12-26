@@ -1,7 +1,7 @@
 {
   "name": "security-review",
   "displayName": "Security Review",
-  "description": "Security Review findings in the editor: diagnostics, scan on save, hidden-text detection, agent review of each commit and MCP server declaration.",
+  "description": "Security Review findings in the editor: diagnostics, scan on save, hidden-text detection, reviews by your coding agent and MCP server declaration.",
   "version": "1.0.2",
   "publisher": "cyr-ius",
   "license": "Apache-2.0",
@@ -72,6 +72,10 @@
       {
         "command": "securityReview.reviewFile",
         "title": "Security Review: Security review of the file (agent)"
+      },
+      {
+        "command": "securityReview.reviewChanges",
+        "title": "Security Review: Review my changes before the push (agent)"
       },
       {
         "command": "securityReview.reviewDependencies",
@@ -251,11 +255,12 @@
           ],
           "enumDescriptions": [
             "Never",
-            "Offer the review of each new commit",
-            "Start the review of each new commit (Claude Code: pre-filled, press Enter)"
+            "Offer the review of the new commits",
+            "Start the review of the new commits (Claude Code: pre-filled, press Enter)"
           ],
-          "default": "ask",
-          "markdownDescription": "After a commit, hand its security review to the coding agent (`#securityReview.reviewAgent#`), which follows the `security-review` prompt of the MCP server and saves the report."
+          "default": "off",
+          "markdownDescription": "After commits made by hand, hand their security review to the coding agent (`#securityReview.reviewAgent#`), which follows the `security-review` prompt of the MCP server and saves the report.",
+          "markdownDeprecationMessage": "Deprecated: removed in the next major version. The Security Review MCP server already asks the coding agent to review its own changes; for the commits you make by hand, run **Security Review: Review my changes before the push (agent)**."
         },
         "securityReview.reviewAgent": {
           "type": "string",
@@ -268,7 +273,7 @@
             "Claude Code extension"
           ],
           "default": "copilot",
-          "markdownDescription": "Coding agent that reviews the commits. It must have the Security Review MCP server configured."
+          "markdownDescription": "Coding agent that receives the requests of the extension: reviews of files, changes, dependencies or the whole codebase, and the fix of a finding. It must have the Security Review MCP server configured."
         },
         "securityReview.serverPath": {
           "type": "string",

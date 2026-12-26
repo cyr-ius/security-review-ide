@@ -24,6 +24,7 @@ import {
   type Status,
   buildFixPrompt,
   fixActionTitle,
+  buildChangesReviewPrompt,
   buildMcpReviewPrompt,
   buildReviewPrompt,
   codebaseReviewLine,
@@ -284,7 +285,7 @@ function registerMcpProvider(context: vscode.ExtensionContext): void {
 
 function reviewSettings(): { mode: ReviewOnCommit; agent: ReviewAgent } {
   const cfg = vscode.workspace.getConfiguration("securityReview");
-  const mode = cfg.get<string>("reviewOnCommit", "ask");
+  const mode = cfg.get<string>("reviewOnCommit", "off");
   const agent = cfg.get<string>("reviewAgent", "copilot");
   return {
     mode: (REVIEW_ON_COMMIT as readonly string[]).includes(mode) ? (mode as ReviewOnCommit) : "off",
@@ -393,6 +394,35 @@ async function reviewDependencies(uri?: vscode.Uri, uris?: vscode.Uri[]): Promis
     return;
   }
   await requestMcpReview("dependency-review", files);
+}
+
+/** Repository of the active file, else the only one, else the one the user picks. */
+async function currentRepository(): Promise<string | undefined> {
+  const api = await gitApi();
+  const active = vscode.window.activeTextEditor?.document.uri;
+  const roots = (api?.repositories ?? []).map(({ rootUri }) => rootUri);
+  const root = (active && api?.getRepository(active)?.rootUri) ?? roots[0];
+  if (!root) {
+    // Without the Git extension, the agent finds the repository of the workspace itself
+    return "";
+  }
+  if (roots.length < 2 || (active && api?.getRepository(active))) {
+    return path.posix.basename(root.path);
+  }
+  const picked = await vscode.window.showQuickPick(
+    roots.map((uri) => ({ label: path.posix.basename(uri.path), description: uri.fsPath })),
+    { title: "Security Review: repository of the changes to review" },
+  );
+  return picked?.label;
+}
+
+/** Review of what a push would send, commits made by hand included. */
+async function reviewChanges(): Promise<void> {
+  const repository = await currentRepository();
+  if (repository !== undefined) {
+    const prompt = buildChangesReviewPrompt(readSettings().project, repository);
+    await sendToAgent(prompt, reviewSettings().agent, true);
+  }
 }
 
 async function reviewCodebase(): Promise<void> {
@@ -708,7 +738,9 @@ class FixProvider implements vscode.CodeActionProvider {
 /** The part of the API of the built-in Git extension used here. */
 interface GitApi {
   repositories: { rootUri: vscode.Uri }[];
-  getRepository(uri: vscode.Uri): { getCommit(ref: string): Promise<{ message: string }> } | null;
+  getRepository(
+    uri: vscode.Uri,
+  ): { rootUri: vscode.Uri; getCommit(ref: string): Promise<{ message: string }> } | null;
   onDidOpenRepository: vscode.Event<{ rootUri: vscode.Uri }>;
 }
 
@@ -723,6 +755,8 @@ async function gitApi(): Promise<GitApi | undefined> {
   }
 }
 
+// DEPRECATED(remove-in=2.0.0): requestCommitReview and registerReviewOnCommit, with the setting
+// reviewOnCommit and the files kept in globalStorageUri/reviewed-commits.
 /** Offer (or start) one agent review for new commits, in this window. */
 async function requestCommitReview(repository: string, shas: string[]): Promise<void> {
   const { mode, agent } = reviewSettings();
@@ -867,6 +901,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     return runServerCommand("secreview.scanFile", uri.toString());
   });
   register("securityReview.reviewFile", reviewFile);
+  register("securityReview.reviewChanges", reviewChanges);
   register("securityReview.reviewDependencies", reviewDependencies);
   register("securityReview.reviewCodebase", reviewCodebase);
   register("securityReview.menu", showMenu);

@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.1](https://github.com/sec-review/security-review-ide/compare/security-review-vscode-v1.1.0...security-review-vscode-v1.1.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **vscode,intellij:** point the links to the sec-review account ([6849d33](https://github.com/sec-review/security-review-ide/commit/6849d330907ae5cd6f638531b05ff6a3861432e1))
+* **vscode:** point the links to the sec-review account and the new documentation site ([f0e6f00](https://github.com/sec-review/security-review-ide/commit/f0e6f00745ba247a71c3dbd28909ecb57aa8a33f))
+
 ## [1.1.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-vscode-v1.0.2...security-review-vscode-v1.1.0) (2026-12-26)
 
 

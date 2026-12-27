@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.1](https://github.com/sec-review/security-review-ide/compare/security-review-intellij-v0.10.0...security-review-intellij-v0.10.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **intellij:** point the vendor link to the sec-review account ([9050963](https://github.com/sec-review/security-review-ide/commit/905096394e55a17b9912a3f5d320b04e32679f20))
+* **vscode,intellij:** point the links to the sec-review account ([6849d33](https://github.com/sec-review/security-review-ide/commit/6849d330907ae5cd6f638531b05ff6a3861432e1))
+
 ## [0.10.0](https://github.com/cyr-ius/security-review-ide/compare/security-review-intellij-v0.9.1...security-review-intellij-v0.10.0) (2026-12-26)
 
 

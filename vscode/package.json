@@ -12,12 +12,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/cyr-ius/security-review-ide.git",
+    "url": "https://github.com/sec-review/security-review-ide.git",
     "directory": "vscode"
   },
-  "homepage": "https://cyr-ius.github.io/security-review/",
+  "homepage": "https://docs.security-review.net/",
   "bugs": {
-    "url": "https://github.com/cyr-ius/security-review-ide/issues"
+    "url": "https://github.com/sec-review/security-review-ide/issues"
   },
   "categories": [
     "Linters",

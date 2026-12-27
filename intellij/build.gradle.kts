@@ -38,7 +38,7 @@ intellijPlatform {
         version = project.version.toString()
         vendor {
             name = "cyr-ius"
-            url = "https://github.com/cyr-ius/security-review-ide"
+            url = "https://github.com/sec-review/security-review-ide"
         }
         ideaVersion {
             sinceBuild = "253"

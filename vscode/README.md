@@ -1,6 +1,6 @@
 # Security Review for VS Code
 
-Shows the open findings of [Security Review](https://cyr-ius.github.io/security-review/)
+Shows the open findings of [Security Review](https://docs.security-review.net/)
 in the editor (problems panel and underlines), scans the file on save, flags hidden text
 aimed at AI assistants, and declares the Security Review MCP server to VS Code.
 
@@ -16,4 +16,4 @@ given by `securityReview.serverPath`, or run with `uvx`).
    VS Code's secret storage and never written to settings or logs.
 3. Optionally set `securityReview.mcpUrl` to the `/mcp` URL of the MCP server.
 
-Full documentation: https://cyr-ius.github.io/security-review/
+Full documentation: https://docs.security-review.net/

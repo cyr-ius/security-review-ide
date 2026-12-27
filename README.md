@@ -1,6 +1,6 @@
 # Security Review for VS Code and IntelliJ
 
-Editor extensions for [Security Review](https://github.com/cyr-ius/security-review), the MCP
+Editor extensions for [Security Review](https://github.com/sec-review/security-review), the MCP
 server for AI-assisted security code review: the open findings of your branch in the editor,
 scan on save and detection of hidden text aimed at AI assistants.
 
@@ -12,7 +12,7 @@ PyPI by the main repository.
 | [`vscode/`](vscode/) | VS Code extension (TypeScript) | VS Code Marketplace |
 | [`intellij/`](intellij/) | IntelliJ plugin (Kotlin, requires LSP4IJ) | JetBrains Marketplace |
 
-**User documentation:** https://cyr-ius.github.io/security-review/getting-started/ide/
+**User documentation:** https://docs.security-review.net/getting-started/ide/
 
 ## Development
 
@@ -46,14 +46,14 @@ startup, an extension reads the server version and offers the update when it is 
 Raise `MIN_SERVER_VERSION` only when the extensions need a server change, not at every server
 release:
 
-1. Release the server change in [cyr-ius/security-review](https://github.com/cyr-ius/security-review)
+1. Release the server change in [sec-review/security-review](https://github.com/sec-review/security-review)
    and wait until it is on PyPI.
 2. Run the **Require server version** workflow (**Actions** tab) with that version (`X.Y.Z`).
    It refuses a version that is not newer or not on PyPI, raises the constant in both
    extensions and opens the pull request `feat: require security-review-ci X.Y.Z`, with its CI.
    Locally: `scripts/check-server-version.sh --set X.Y.Z`.
 3. Adapt the extensions in that branch if needed, merge, and document the change in the
-   [user documentation](https://cyr-ius.github.io/security-review/getting-started/ide/).
+   [user documentation](https://docs.security-review.net/getting-started/ide/).
 
 ## Releases
 

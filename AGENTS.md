@@ -4,7 +4,7 @@ This file is the **single reference** for any agent (Claude, Copilot, Codex, Cur
 changes this repository. `CLAUDE.md` only points to it.
 
 This repository holds the editor extensions of
-[Security Review](https://github.com/cyr-ius/security-review): `vscode/` (TypeScript) and
+[Security Review](https://github.com/sec-review/security-review): `vscode/` (TypeScript) and
 `intellij/` (Kotlin). They are **thin wrappers**: they start `security-review-ci lsp` and show
 what it returns. All logic (LSP server, `/api/v1/ide/*` routes of the Controller server, scan,
 authentication) lives in the main repository: **do not reimplement it here**.

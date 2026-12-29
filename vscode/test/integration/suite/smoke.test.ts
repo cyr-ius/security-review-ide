@@ -9,6 +9,7 @@ describe("Security Review extension", () => {
     const commands = await vscode.commands.getCommands(true);
     for (const id of [
       "securityReview.setToken",
+      "securityReview.restartServer",
       "securityReview.refresh",
       "securityReview.scanFile",
       "securityReview.reviewFile",

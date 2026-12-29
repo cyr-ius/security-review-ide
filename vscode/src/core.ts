@@ -324,14 +324,22 @@ export interface MenuItem {
 
 /**
  * Entries of the status bar menu. The findings and the reviews need a connection: without a
- * valid Controller server URL the menu only opens the settings, and when the server says that
- * it is not signed in, it only offers the sign-in.
+ * valid Controller server URL the menu only opens the settings, when the language server is
+ * stopped it only restarts it, and when the server says that it is not signed in, it only
+ * offers the sign-in.
  */
-export function menuItems(configured: boolean, authenticated?: boolean): MenuItem[] {
+export function menuItems(
+  configured: boolean,
+  authenticated?: boolean,
+  stopped = false,
+): MenuItem[] {
   if (!configured) {
     return [
       { label: "$(gear) Set the Controller server URL", command: "securityReview.openSettings" },
     ];
+  }
+  if (stopped) {
+    return [{ label: "$(debug-restart) Restart server", command: "securityReview.restartServer" }];
   }
   if (authenticated === false) {
     return [

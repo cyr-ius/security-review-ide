@@ -40,11 +40,17 @@ describe("fallback branch list", () => {
 });
 
 describe("status bar menu", () => {
-  const commands = (configured: boolean, authenticated?: boolean) =>
-    menuItems(configured, authenticated).map((item) => item.command);
+  const commands = (configured: boolean, authenticated?: boolean, stopped?: boolean) =>
+    menuItems(configured, authenticated, stopped).map((item) => item.command);
   it("only offers the connection when not connected", () => {
     assert.deepEqual(commands(true, false), ["securityReview.signIn", "securityReview.setToken"]);
     assert.deepEqual(commands(false), ["securityReview.openSettings"]);
+  });
+  it("only offers the restart when the server is stopped, whatever the last known state", () => {
+    for (const state of [true, false, undefined]) {
+      assert.deepEqual(commands(true, state, true), ["securityReview.restartServer"]);
+    }
+    assert.deepEqual(commands(false, undefined, true), ["securityReview.openSettings"]);
   });
   it("offers the reviews once signed in, or while the state is unknown", () => {
     for (const state of [true, undefined]) {

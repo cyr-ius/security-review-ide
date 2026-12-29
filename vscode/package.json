@@ -53,6 +53,10 @@
         "title": "Security Review: Clear token"
       },
       {
+        "command": "securityReview.restartServer",
+        "title": "Security Review: Restart server"
+      },
+      {
         "command": "securityReview.refresh",
         "title": "Security Review: Refresh",
         "icon": "$(refresh)"

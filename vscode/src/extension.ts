@@ -5,6 +5,7 @@ import {
   LanguageClient,
   type LanguageClientOptions,
   type ServerOptions,
+  State,
   TransportKind,
 } from "vscode-languageclient/node";
 import {
@@ -219,6 +220,21 @@ function restart(context: vscode.ExtensionContext): Promise<void> {
   return restarting;
 }
 
+/** No server, or one that the language client does not start again (it crashed too often). */
+function isStopped(): boolean {
+  return !client || client.state === State.Stopped || client.state === State.StartFailed;
+}
+
+async function offerRestart(): Promise<void> {
+  const choice = await vscode.window.showWarningMessage(
+    "Security Review: the server is not running.",
+    "Restart server",
+  );
+  if (choice) {
+    await vscode.commands.executeCommand("securityReview.restartServer");
+  }
+}
+
 function setStatusText(text: string, tooltip: string, warn = false): void {
   statusItem.text = text;
   statusItem.tooltip = tooltip;
@@ -230,8 +246,8 @@ function setStatusText(text: string, tooltip: string, warn = false): void {
 }
 
 async function runServerCommand(command: string, ...args: unknown[]): Promise<void> {
-  if (!client) {
-    void vscode.window.showWarningMessage("Security Review: the server is not running.");
+  if (!client || isStopped()) {
+    await offerRestart();
     return;
   }
   try {
@@ -448,7 +464,7 @@ function isConfigured(): boolean {
 
 /** Menu of the status bar item: the sign-in when not connected, else refresh and the reviews. */
 async function showMenu(): Promise<void> {
-  const items = menuItems(isConfigured(), authenticated);
+  const items = menuItems(isConfigured(), authenticated, isStopped());
   const picked = await vscode.window.showQuickPick(items, { title: "Security Review" });
   if (picked) {
     await vscode.commands.executeCommand(picked.command);
@@ -665,8 +681,8 @@ async function showFindingDetails(arg?: ViewNode | ListedFinding): Promise<void>
  * to disk.
  */
 async function showReport(): Promise<void> {
-  if (!client) {
-    void vscode.window.showWarningMessage("Security Review: the server is not running.");
+  if (!client || isStopped()) {
+    await offerRestart();
     return;
   }
   const settings = readSettings();
@@ -891,6 +907,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     await context.secrets.delete(REFRESH_TOKEN_KEY);
     await restart(context);
   });
+  register("securityReview.restartServer", () => restart(context));
   register("securityReview.refresh", () => runServerCommand("secreview.refresh"));
   register("securityReview.scanFile", () => {
     const uri = vscode.window.activeTextEditor?.document.uri;

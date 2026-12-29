@@ -485,6 +485,8 @@ export interface ReviewTarget {
   files?: string[];
   /** 1-based lines of a selection in the single file. */
   lines?: { start: number; end: number };
+  /** Directory name of the repository, when the window has several folders. */
+  repository?: string;
 }
 
 /**
@@ -503,8 +505,10 @@ export function buildMcpReviewPrompt(
   const save =
     `and call \`save_security_report\` once with project ${name} and the current branch.`;
   if (review === "codebase-review") {
+    const which = SAFE_NAME.test(target.repository ?? "") ? ` \`${target.repository}\`` : "";
     return (
-      "Security review of the whole repository: follow the `codebase-review` prompt of the " +
+      `Security review of the whole repository${which}: ` +
+      "follow the `codebase-review` prompt of the " +
       `Security Review MCP server (it starts with \`request_project\`), ${save}`
     );
   }

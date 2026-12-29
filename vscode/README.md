@@ -16,4 +16,7 @@ given by `securityReview.serverPath`, or run with `uvx`).
    VS Code's secret storage and never written to settings or logs.
 3. Optionally set `securityReview.mcpUrl` to the `/mcp` URL of the MCP server.
 
+In a window with several folders, each folder has its own project, branch and findings: set
+`securityReview.project` in the settings of the folder.
+
 Full documentation: https://docs.security-review.net/

@@ -219,16 +219,19 @@
         },
         "securityReview.project": {
           "type": "string",
+          "scope": "resource",
           "default": "",
           "markdownDescription": "Project of the findings. Empty: name of the repository."
         },
         "securityReview.scanOnSave": {
           "type": "boolean",
+          "scope": "resource",
           "default": false,
           "markdownDescription": "Scan the file with the rules of the Controller server when it is saved (nothing is stored)."
         },
         "securityReview.minSeverity": {
           "type": "string",
+          "scope": "resource",
           "enum": [
             "info",
             "low",
@@ -247,6 +250,7 @@
         },
         "securityReview.fallbackBranch": {
           "type": "string",
+          "scope": "resource",
           "default": "",
           "markdownDescription": "Base branches to inherit findings from, comma separated, in order of preference; empty: detected from the git history."
         },

@@ -324,14 +324,22 @@ export interface MenuItem {
 
 /**
  * Entries of the status bar menu. The findings and the reviews need a connection: without a
- * valid Controller server URL the menu only opens the settings, and when the server says that
- * it is not signed in, it only offers the sign-in.
+ * valid Controller server URL the menu only opens the settings, when the language server is
+ * stopped it only restarts it, and when the server says that it is not signed in, it only
+ * offers the sign-in.
  */
-export function menuItems(configured: boolean, authenticated?: boolean): MenuItem[] {
+export function menuItems(
+  configured: boolean,
+  authenticated?: boolean,
+  stopped = false,
+): MenuItem[] {
   if (!configured) {
     return [
       { label: "$(gear) Set the Controller server URL", command: "securityReview.openSettings" },
     ];
+  }
+  if (stopped) {
+    return [{ label: "$(debug-restart) Restart server", command: "securityReview.restartServer" }];
   }
   if (authenticated === false) {
     return [
@@ -477,6 +485,8 @@ export interface ReviewTarget {
   files?: string[];
   /** 1-based lines of a selection in the single file. */
   lines?: { start: number; end: number };
+  /** Directory name of the repository, when the window has several folders. */
+  repository?: string;
 }
 
 /**
@@ -495,8 +505,10 @@ export function buildMcpReviewPrompt(
   const save =
     `and call \`save_security_report\` once with project ${name} and the current branch.`;
   if (review === "codebase-review") {
+    const which = SAFE_NAME.test(target.repository ?? "") ? ` \`${target.repository}\`` : "";
     return (
-      "Security review of the whole repository: follow the `codebase-review` prompt of the " +
+      `Security review of the whole repository${which}: ` +
+      "follow the `codebase-review` prompt of the " +
       `Security Review MCP server (it starts with \`request_project\`), ${save}`
     );
   }

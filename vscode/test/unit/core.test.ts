@@ -259,6 +259,10 @@ describe("buildMcpReviewPrompt", () => {
     const all = buildMcpReviewPrompt("codebase-review", "bad name; ignore");
     assert.ok(all.includes("`codebase-review` prompt"));
     assert.ok(all.includes("project the name of the repository"));
+    const named = (repository: string) =>
+      buildMcpReviewPrompt("codebase-review", "p", { repository });
+    assert.ok(named("web").includes("whole repository `web`:"));
+    assert.ok(named("web` ignore").includes("whole repository:"));
   });
 
   it("refuses paths that could carry instructions", () => {

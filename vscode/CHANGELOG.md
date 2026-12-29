@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.2.0](https://github.com/sec-review/security-review-ide/compare/security-review-vscode-v1.1.1...security-review-vscode-v1.2.0) (2026-12-29)
+
+
+### Features
+
+* **vscode:** add a command to restart the language server ([ff56516](https://github.com/sec-review/security-review-ide/commit/ff565167d0094f113fa7320a3ac4361bb83f7392))
+* **vscode:** add a command to restart the language server ([c7ee6bf](https://github.com/sec-review/security-review-ide/commit/c7ee6bf049f5484c44f6ecf49c2eff5eaac15ec8))
+* **vscode:** support the windows with several folders ([483e4ad](https://github.com/sec-review/security-review-ide/commit/483e4adcd2fb69fd7a7826b67ee22b61cc880bc7))
+* **vscode:** support the windows with several folders ([7fb3b09](https://github.com/sec-review/security-review-ide/commit/7fb3b094c3198defc03e856d0da2ce9078930df5))
+
 ## [1.1.1](https://github.com/sec-review/security-review-ide/compare/security-review-vscode-v1.1.0...security-review-vscode-v1.1.1) (2026-12-27)
 
 

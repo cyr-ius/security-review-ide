@@ -44,6 +44,7 @@ import {
   menuItems,
   normalizeFallbackBranches,
   resolveLaunch,
+  userSetting,
   validateServerUrl,
 } from "./core";
 import { folderStatusText, owningRoot, servedRoots } from "./folders";
@@ -112,8 +113,8 @@ function readSettings(scope?: vscode.Uri): Settings {
   const cfg = vscode.workspace.getConfiguration("securityReview", scope);
   const minSeverity = cfg.get<string>("minSeverity", "low");
   return {
-    controllerUrl: cfg.get<string>("controllerUrl", "").trim(),
-    mcpUrl: cfg.get<string>("mcpUrl", "").trim(),
+    controllerUrl: userSetting(cfg.inspect("controllerUrl")),
+    mcpUrl: userSetting(cfg.inspect("mcpUrl")),
     project: cfg.get<string>("project", "").trim(),
     scanOnSave: cfg.get<boolean>("scanOnSave", false),
     minSeverity: (SEVERITIES as readonly string[]).includes(minSeverity)
@@ -1298,7 +1299,21 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     await context.secrets.delete(REFRESH_TOKEN_KEY);
     await restart(context);
   });
-  register("securityReview.restartServer", () => restart(context));
+  register("securityReview.restartServer", async () => {
+    await restart(context);
+    if (!readSettings().controllerUrl) {
+      const choice = await vscode.window.showWarningMessage(
+        "Security Review: set securityReview.controllerUrl in your user settings.",
+        "Open settings",
+      );
+      if (choice) {
+        await vscode.commands.executeCommand(
+          "workbench.action.openSettings",
+          "securityReview.controllerUrl",
+        );
+      }
+    }
+  });
   register("securityReview.refresh", refreshAll);
   register("securityReview.scanFile", () => {
     const uri = vscode.window.activeTextEditor?.document.uri;

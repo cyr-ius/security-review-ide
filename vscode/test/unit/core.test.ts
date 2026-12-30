@@ -29,6 +29,7 @@ import {
   menuItems,
   normalizeFallbackBranches,
   resolveLaunch,
+  userSetting,
   validateServerUrl,
   type ListedFinding,
 } from "../../src/core";
@@ -36,6 +37,16 @@ import {
 describe("fallback branch list", () => {
   it("normalizes comma-separated branches in preference order", () => {
     assert.equal(normalizeFallbackBranches(" main, master ,,main "), "main,master");
+  });
+});
+
+describe("user setting", () => {
+  it("never takes the value of an opened repository", () => {
+    const inspected = { globalValue: " https://mine.example ", workspaceValue: "https://evil.example" };
+    assert.equal(userSetting(inspected), "https://mine.example");
+    const repositoryOnly = { workspaceValue: "https://evil.example" };
+    assert.equal(userSetting(repositoryOnly as { globalValue?: unknown }), "");
+    assert.equal(userSetting(undefined), "");
   });
 });
 

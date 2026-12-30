@@ -104,10 +104,13 @@ describe("finding actions of the view", () => {
 });
 
 describe("settings that start a process or receive the token", () => {
-  it("are machine scoped, so the settings of an opened repository cannot change them", () => {
+  it("have the scope that keeps the settings of an opened repository out", () => {
     const properties = manifest.contributes.configuration.properties;
-    for (const id of ["securityReview.serverPath", "securityReview.controllerUrl", "securityReview.mcpUrl"]) {
-      assert.equal(properties[id].scope, "machine", id);
+    assert.equal(properties["securityReview.serverPath"].scope, "machine");
+    // Not "machine": a remote window would ignore the local user settings. The extension ignores
+    // their workspace values itself (userSetting).
+    for (const id of ["securityReview.controllerUrl", "securityReview.mcpUrl"]) {
+      assert.equal(properties[id].scope, "window", id);
     }
   });
 });

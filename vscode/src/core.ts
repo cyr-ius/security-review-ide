@@ -87,6 +87,16 @@ export function resolveLaunch(input: LaunchInput): Launch {
   return { command: "uvx", args };
 }
 
+/**
+ * Value of a setting that an opened repository must not choose (it decides where the token goes):
+ * the user settings, overridden by those of the remote. The workspace values are ignored. The
+ * "machine" scope would do the same, but a remote window then ignores the local user settings.
+ */
+export function userSetting(inspected: { globalValue?: unknown } | undefined): string {
+  const value = inspected?.globalValue;
+  return typeof value === "string" ? value.trim() : "";
+}
+
 /** Compare dotted numeric versions (`14.1.0`, pre-release suffixes ignored): <0, 0 or >0. */
 export function compareVersions(a: string, b: string): number {
   const parse = (v: string): number[] =>

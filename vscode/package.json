@@ -207,15 +207,15 @@
       "properties": {
         "securityReview.controllerUrl": {
           "type": "string",
-          "scope": "machine",
+          "scope": "window",
           "default": "",
-          "markdownDescription": "URL of the Controller server (HTTPS required, except on loopback)."
+          "markdownDescription": "URL of the Controller server (HTTPS required, except on loopback). Read from the user settings, or the remote ones that override them; ignored in the workspace settings."
         },
         "securityReview.mcpUrl": {
           "type": "string",
-          "scope": "machine",
+          "scope": "window",
           "default": "",
-          "markdownDescription": "URL of the Security Review MCP server (`/mcp`). When set, it is declared to VS Code as an MCP server."
+          "markdownDescription": "URL of the Security Review MCP server (`/mcp`). When set, it is declared to VS Code as an MCP server. Read from the user settings, or the remote ones that override them; ignored in the workspace settings."
         },
         "securityReview.project": {
           "type": "string",

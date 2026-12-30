@@ -321,7 +321,7 @@
     "typescript": "^7.0.2"
   },
   "overrides": {
-    "minimatch": "^11.0.19",
+    "minimatch": "^11.0.31",
     "glob": "^14.0.9"
   }
 }

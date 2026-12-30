@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.1](https://github.com/sec-review/security-review-ide/compare/security-review-vscode-v1.2.0...security-review-vscode-v1.2.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **vscode:** apply the URLs of the user settings in a remote window ([e67bd44](https://github.com/sec-review/security-review-ide/commit/e67bd44f9b2b9e7ba342fe49b36d6dc929212a12))
+* **vscode:** apply the URLs of the user settings in a remote window ([48f2b45](https://github.com/sec-review/security-review-ide/commit/48f2b457b22f5d9b47a83073b745703bf9a040e3))
+
 ## [1.2.0](https://github.com/sec-review/security-review-ide/compare/security-review-vscode-v1.1.1...security-review-vscode-v1.2.0) (2026-12-29)
 
 

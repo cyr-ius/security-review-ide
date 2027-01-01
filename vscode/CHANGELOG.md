@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.2.2](https://github.com/sec-review/security-review-ide/compare/security-review-vscode-v1.2.1...security-review-vscode-v1.2.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* run the whole codebase review on the default branch ([c221c5b](https://github.com/sec-review/security-review-ide/commit/c221c5b9e3d22d2799f79fe1759d8c460f006daa))
+* run the whole codebase review on the default branch ([7e29fad](https://github.com/sec-review/security-review-ide/commit/7e29fade5aa2f158c9425334b8238aabf9444679))
+* **vscode:** update minimatch and glob to fix their security advisories ([444695c](https://github.com/sec-review/security-review-ide/commit/444695c9a3ab816073d358c40fa2bd05f3b75580))
+* **vscode:** update minimatch and glob to fix their security advisories ([e66cad1](https://github.com/sec-review/security-review-ide/commit/e66cad1a39391636e289997cfbc43753f3468b80))
+
 ## [1.2.1](https://github.com/sec-review/security-review-ide/compare/security-review-vscode-v1.2.0...security-review-vscode-v1.2.1) (2026-12-30)
 
 

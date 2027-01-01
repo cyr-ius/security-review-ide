@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.2](https://github.com/sec-review/security-review-ide/compare/security-review-intellij-v0.10.1...security-review-intellij-v0.10.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* run the whole codebase review on the default branch ([c221c5b](https://github.com/sec-review/security-review-ide/commit/c221c5b9e3d22d2799f79fe1759d8c460f006daa))
+* run the whole codebase review on the default branch ([7e29fad](https://github.com/sec-review/security-review-ide/commit/7e29fade5aa2f158c9425334b8238aabf9444679))
+
 ## [0.10.1](https://github.com/sec-review/security-review-ide/compare/security-review-intellij-v0.10.0...security-review-intellij-v0.10.1) (2026-12-27)
 
 

@@ -515,11 +515,16 @@ export function buildMcpReviewPrompt(
   const save =
     `and call \`save_security_report\` once with project ${name} and the current branch.`;
   if (review === "codebase-review") {
+    // Only a review of the default branch meets a codebase review asked on the project
     const which = SAFE_NAME.test(target.repository ?? "") ? ` \`${target.repository}\`` : "";
     return (
       `Security review of the whole repository${which}: ` +
       "follow the `codebase-review` prompt of the " +
-      `Security Review MCP server (it starts with \`request_project\`), ${save}`
+      "Security Review MCP server (it starts with `request_project`) on the default branch " +
+      "(the one `request_project` returns, else `git symbolic-ref --short " +
+      "refs/remotes/origin/HEAD`), checked out up to date with its remote: ask me before " +
+      "switching branch if the working tree has changes. " +
+      `Call \`save_security_report\` once with project ${name} and that default branch.`
     );
   }
   const files = (target.files ?? []).map(safeReviewPath);

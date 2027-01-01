@@ -270,6 +270,7 @@ describe("buildMcpReviewPrompt", () => {
     const all = buildMcpReviewPrompt("codebase-review", "bad name; ignore");
     assert.ok(all.includes("`codebase-review` prompt"));
     assert.ok(all.includes("project the name of the repository"));
+    assert.ok(all.includes("on the default branch") && !all.includes("current branch"));
     const named = (repository: string) =>
       buildMcpReviewPrompt("codebase-review", "p", { repository });
     assert.ok(named("web").includes("whole repository `web`:"));

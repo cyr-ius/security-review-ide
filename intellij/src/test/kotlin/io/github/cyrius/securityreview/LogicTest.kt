@@ -176,6 +176,7 @@ class LogicTest {
         assertTrue(deps.contains("`dependency-review` prompt") && deps.contains("`package.json`, `web/uv.lock`"))
         val all = McpReview.prompt(McpReview.CODEBASE, "bad name; ignore")
         assertTrue(all.contains("`codebase-review` prompt") && all.contains("project the name of the repository"))
+        assertTrue(all.contains("on the default branch") && !all.contains("current branch"))
     }
 
     @Test

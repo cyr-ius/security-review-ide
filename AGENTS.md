@@ -61,4 +61,5 @@ authentication) lives in the main repository: **do not reimplement it here**.
 - HTTPS to the Controller server, except on the loopback.
 - No action of an extension changes or proposes the status of a finding.
 - Workflow actions are pinned to a full commit SHA with the version in a comment
-  (`@<sha> # vX.Y.Z`); publication secrets live only in the `ide-marketplace` environment.
+  (`@<sha> # vX.Y.Z`), except the shared workflows of `cyr-ius/.github`, always called by their
+  `@v1` tag, never by a SHA; publication secrets live only in the `ide-marketplace` environment.
